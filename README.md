@@ -1,195 +1,355 @@
+<div align="center">
+
+<img src="Resources/AppIcon.png" alt="Nous Browser" width="96" height="96" />
+
 # Nous Browser
 
-给网页多一点空间。
+**More room for the web.**
 
-Nous Browser 是一款轻量、简洁的原生 macOS 浏览器，使用 SwiftUI、Liquid Glass、SF Symbols 与 Chromium。内核 NousCore 参照 Dia/Arc 的路线，把 Chromium 的 `//chrome` 层与自研嵌入层 `//nous` 编译成 `NousCore.framework` 直接嵌入。
+A lightweight, native macOS browser crafted with Swift 6, SwiftUI, AppKit, Liquid Glass, SF Symbols, and **NousCore** — a direct Chromium framework embedding modeled after Dia/Arc.
 
-[下载开发预览版](https://github.com/UndefinedWork/Nous-Browser/releases) · [查看所有 Release](https://github.com/UndefinedWork/Nous-Browser/releases)
+**English** | [简体中文](README.zh-CN.md)
 
-## 功能
+[Download Latest Release](https://github.com/UndefinedWork/Nous-Browser/releases/latest) · [All Releases](https://github.com/UndefinedWork/Nous-Browser/releases) · [Release Notes (1.4.25)](Docs/releases/1.4.25.md) · [MCP Guide](Docs/MCP.md) · [Chromium Build Guide](Docs/Chromium-Build.md)
 
-- **空间（Spaces）**：每个空间有独立的固定项、分组和标签页。在侧边栏左右双指滑动或点底部圆点切换（⌥⌘← / ⌥⌘→）；右键圆点可改名、换图标或删除。
-- **固定（Pin）**：固定的网页以图标方块显示，关闭所有窗口后依然保留，并在各窗口间共享。关闭固定页只会卸载它，图标仍在原处。
-- **分组（Groups）**：右键新建，拖入／拖出标签，拖动排序；可改名、换图标（SF Symbol 或 emoji）、整体固定。收起时仍显示当前所在的标签；拖着标签停在收起的分组上会自动展开。
-- **三合一导航**：后退、前进、刷新合并为一个玻璃控件；竖条状态下纵向排列。
-- **资料库（⇧⌘L）**：书签、截图、录屏、历史记录、下载进度与结果、应用更新集中在一处，默认通过 iCloud 云盘同步。
-- **书签（⌘D）**：书签在资料库中查看与管理；地址栏推荐和历史记录中带星标。
-- **截图（⌥⇧⌘S）**：选取区域后在新标签中打开编辑器：背景、边距、圆角、阴影、比例，箭头、形状、聚光高亮、自适应荧光笔、文字、序号、马赛克、裁剪等标注，以及基于 macOS 本地能力的 OCR 文字识别复制与图片翻译／对照注释图导出。
-- **录屏（⌥⇧⌘R）**：录制时遮罩非录制区域；结束后打开编辑器：自动跟随点击缩放、平滑光标、点击效果、剪辑与导出。
-- **自定义快捷键**：在 **设置 → 截图与录屏** 修改截图、录屏与网页截取的快捷键；截图与录屏快捷键在任何应用中都可用。
-- **三种侧边栏状态**：展开、60 pt 图标竖条、完全隐藏（⌘/、⌘.）。
-- **多窗口与标签拖放**：标签可拖出成为新窗口，或拖入其他窗口的指定位置，页面状态不丢失。
-- **登录状态与密码**：更新版本后网站登录和保存的密码继续保留，不弹出钥匙串密码框；可导入 Apple「密码」或 Chrome 导出的 CSV。
-- **跟随系统**：外观与 11 种界面语言默认跟随 macOS。
-- **隐私浏览** — 按 ⇧⌘N 打开隐私窗口。关闭所有隐私窗口后，浏览器会清除该次会话的网站数据。
-- **Chrome 扩展** — 从资料库访问 Chrome Web Store，在左上角加号菜单中打开和管理已安装的扩展。
-- **AI 助手连接**：通过标准 MCP stdio 接口让本机 AI agent 查看与操作网页，默认关闭。
+</div>
 
-## 连接 AI agent（MCP）
+---
 
-在 **设置 → AI Agents (MCP)／AI 助手（MCP）** 开启访问，复制连接配置，添加到支持 **MCP stdio** 的本机 AI 客户端。只连接你信任的客户端：agent 可以读取和操作包括已登录网站在内的网页。功能默认关闭，可随时在设置中停止。
+**Nous Browser** combines macOS 26's native **Liquid Glass** interface with a full **Chromium (`156.0.8078.80`)** engine compiled directly into `NousCore.framework` (`//chrome` + `//nous`, with no CEF layer). Beyond clean, distraction-free browsing with Spaces, Groups, and an adaptive sidebar, it ships with an on-device **Screenshot & Screen Recording Studio** (with local Vision OCR, Spotlight highlight, and Apple Translation image overlays), a native **Liquid Glass Picture-in-Picture player** and **Webpage EyeDropper**, a unified iCloud-synced **Library** with privacy-first **Browsing Insights**, **Chrome Extensions**, and a built-in **MCP server** for local AI agents.
 
-安装包内置连接程序，无需额外安装 Node.js 或 Python。此版本面向本机客户端，不提供公网 HTTP 接口。具体配置、能力与限制见 [MCP 使用说明](Docs/MCP.md)。
+> Current source version: **1.4.25 (Build 81)** · Requires **macOS 26.0+** on **Apple Silicon (`arm64`)**.
 
-## 系统要求
+## Table of Contents
 
-- **macOS 26 或更新版本**。
-- 当前发布包与受支持构建目标为 **Apple Silicon（arm64）**，没有 Intel 发行包。
-- 宿主需要 **Swift 6.2+** 及匹配 SDK；从头构建 NousCore 需要本机 Chromium 源码树与 depot_tools，具体要求见 [Chromium 构建说明](Docs/Chromium-Build.md)。
+- [Features at a Glance](#features-at-a-glance)
+  - [Spaces, Pins, Groups & Adaptive Sidebar](#spaces-pins-groups--adaptive-sidebar)
+  - [Floating Address Palette & Smart Search](#floating-address-palette--smart-search)
+  - [Multi-Window, Live Tab Transfer & Popups](#multi-window-live-tab-transfer--popups)
+  - [Built-in Screenshot Studio (OCR, Spotlight & Translation)](#built-in-screenshot-studio-ocr-spotlight--translation)
+  - [Built-in Screen Recorder & Video Editor](#built-in-screen-recorder--video-editor)
+  - [Liquid Glass Picture-in-Picture & Webpage EyeDropper](#liquid-glass-picture-in-picture--webpage-eyedropper)
+  - [Library, Browsing Insights & iCloud Sync](#library-browsing-insights--icloud-sync)
+  - [Downloads & Native Dialogs](#downloads--native-dialogs)
+  - [Privacy, Passwords & Persistent Sessions](#privacy-passwords--persistent-sessions)
+  - [Chrome Extensions](#chrome-extensions)
+  - [AI Agents (MCP Server)](#ai-agents-mcp-server)
+  - [Settings, Performance & Localization](#settings-performance--localization)
+- [Keyboard Shortcuts](#keyboard-shortcuts)
+- [Installation & Updates](#installation--updates)
+- [Local Data Storage](#local-data-storage)
+- [Architecture](#architecture)
+- [Building from Source, Testing & Packaging](#building-from-source-testing--packaging)
+- [Acknowledgments & Notices](#acknowledgments--notices)
 
-当前源码版本为 **1.4.25（Build 81）**。预编译安装包的构建号见对应 Release。
+---
 
-## 下载与安装
+## Features at a Glance
 
-1. 前往 [GitHub Release](https://github.com/UndefinedWork/Nous-Browser/releases)，下载 `.dmg` 安装包。
-2. 打开 DMG，将 **Nous Browser.app** 拖入 **Applications／应用程序** 文件夹。
-3. 从“应用程序”打开 Nous Browser，然后推出磁盘映像。
+### Spaces, Pins, Groups & Adaptive Sidebar
 
-1.4.22 和 1.4.23 使用临时签名，未经过 Apple 公证。首次打开这些版本时，macOS 可能要求额外确认。请从本仓库的 GitHub Release 下载安装包。
+- **Spaces**: Organize work, reading, and projects into independent Spaces — each with its own pinned items, tab groups, and tabs. Switch Spaces with a two-finger horizontal swipe over the sidebar, the bottom dot strip, `⌥⌘←` / `⌥⌘→`, or the `+` menu. Right-click a Space dot to rename it, choose an SF Symbol or emoji icon, or delete it.
+- **Pinned Tabs**: Frequently used sites appear as compact icon tiles at the top of each Space. Pinned tabs are shared across all windows and survive closing all windows. Closing a pinned tab unloads the page while leaving its tile ready in place.
+- **Tab Groups**: Create groups with `⌥⌘N` or from the context menu, drag tabs in or out, reorder freely, rename, assign an SF Symbol or emoji icon, or pin an entire group. Collapsed groups still surface their currently active tab and automatically expand when you hover a dragged tab over them. Group expansion state is tracked independently per window.
+- **Three-State Sidebar**:
+  - **Expanded**: Full resizable list with drag-to-resize handle (double-click the handle to restore default width).
+  - **Compact Icon Rail (`⌘/`)**: 60 pt favicon-only strip supporting clicking, drag-reordering, cross-window drag, right-click actions, and Liquid Glass tooltips after a 300 ms hover.
+  - **Completely Hidden (`⌘.`)**: Maximizes webpage space and remembers whether the sidebar was expanded or compact when toggled back. Transitions use spring physics and respect macOS Reduce Motion.
+- **Unified Navigation & `+` Menu**: Back, Forward, and Reload are combined into a single Liquid Glass control (vertical in compact mode). The `+` **Add New** button opens a native menu for New Tab, New Group, New Window, New Private Window, Spaces, Extensions, Screenshot, Record Screen, and Settings.
+- **Customizable Window Chrome**: Optional traffic-light buttons inside the sidebar (hidden automatically when the sidebar is hidden) and adjustable window corner radius (`0–40 pt`, default `28 pt`; full screen always uses square corners).
 
-### 设为默认浏览器
+### Floating Address Palette & Smart Search
 
-将应用安装到“应用程序”后，打开 **Nous Browser → 设置 → 默认浏览器**，点击设置按钮并在 macOS 提示中确认。之后从其他应用打开的网页链接会交给 Nous Browser。
+- Press **`⌘L`** to open the centered Liquid Glass address and command palette.
+- **Quick Access Grid**: When empty, displays your customizable Quick Access sites (defaulting to Apple, Google, Wikipedia, and ChatGPT; editable and reorderable in **Settings → Quick Access**).
+- **Unified Suggestions**: Typing matches across **Open Tabs** (*Switch to Open Tab*), **Bookmarks** (starred), and **Local History** ranked by local visit frequency.
+- **9 Search Engines**: Choose between **Google**, **Bing**, **DuckDuckGo**, **Baidu**, **Yahoo!**, **Brave Search**, **Ecosia**, **Qwant**, and **Startpage** in **Settings → Search**.
+- **CJK-Friendly Address Parsing**: Chinese punctuation (such as full-width stops) is automatically normalized for bare domain hosts while preserving search queries, paths, and query parameters verbatim.
 
-### 外观与语言
+### Multi-Window, Live Tab Transfer & Popups
 
-按 **⌘,** 打开设置，在 **外观** 中选择“跟随系统”“浅色”或“深色”。默认跟随系统；手动选择会自动保存，切换外观不会重新加载网页。网站可通过标准的 `prefers-color-scheme` 响应外观，是否提供深色页面由网站决定。
+- **Live Tab Dragging**: Drag any tab out of the sidebar to open it in a new window, or drop it into another window's sidebar at an exact slot — preserving form inputs, scroll position, and navigation history. Dragged tabs float in an unclipped overlay with spring insertion gaps.
+- **Smart Link Opening**: Command-clicking a link or choosing **Open in New Tab** places the new tab directly beneath its opener (or right below the pinned area if opened from a pinned tab). **Open Link in New Window** creates an independent window.
+- **Transient Sign-In & Payment Popups**: Pages launched via `window.open()` open in clean, sidebar-free transient popup windows that always show the site hostname in the title bar subtitle for phishing protection and automatically close without cluttering your saved session.
+- **Page Tools**: In-page find (`⌘F` / `⌘G` / `⇧⌘G`), per-site zoom (`⌘+` / `⌘−` / `⌘0`), cache-bypassing reload (`⇧⌘R`, preserving cookies and site data), native printing (`⌘P`), copy current URL (`⇧⌘C`), and an isolated IME composition guard for Zoom Slides.
 
-界面、菜单、提示和权限说明支持英语、简体中文、繁体中文、日语、韩语、德语、法语、西班牙语、巴西葡萄牙语、意大利语和俄语。默认使用系统语言，也可在 macOS 中为应用单独指定语言；不支持的语言回退到英语。
+### Built-in Screenshot Studio (OCR, Spotlight & Translation)
 
-### 窗口与标签页
+Trigger screenshots from **any app** with `⌥⇧⌘S` (interactive macOS selection crosshair, `Space` for window capture, `Esc` to cancel) or capture the current webpage with `⌥⇧⌘P`. Captures open directly in a native `nous://screenshot/...` editor tab with non-destructive sidecar edits and 200-step Undo/Redo.
 
-当前源码中，**⌘N** 新建浏览器窗口，**⌘T** 在当前窗口新建标签页，**⌘W** 关闭当前标签页，关闭最后一个标签页时关闭所在窗口；**⌘⇧W** 直接关闭当前窗口。关闭所有窗口后，应用仍可通过 ⌘T 或 ⌘N 新建窗口。新建标签页直接显示，不播放展开动画；其他 Spring 过渡缩短时长，让侧边栏、标签切换和浮层响应更快。预编译安装包包含哪些改动，请以对应 Release 说明为准。
+- **Framing & Export**: 10 preset multi-stop gradients, 5 solid colors, or transparent background; adjustable Padding, Corner Radius, Shadow, and Aspect Ratios (`Auto`, `1:1`, `4:3`, `16:9`, `9:16`); zoomable canvas (`⌘+` / `⌘−` / `⌘0`); one-click **Copy** (PNG + TIFF), **Save…** (PNG), **Share**, and **Show Original in Finder**.
+- **Annotation Tools**: Select/Move (`V`), tapered Arrow (`A`), Rectangle (`R`), Ellipse (`O`), Line (`L`), smoothed Freehand Pen (`P`), numbered Step badges (`N`), Mosaic Pixelate (`B`), inline Text (`T`), and non-destructive Crop (`C`). Hold `Shift` to constrain lines to 45° increments or draw squares/circles.
+- **Spotlight Region Highlight (`S`)**: Focus viewers on one or more regions while dimming the rest of the screenshot under a single unified even-odd mask (no double-darkening when adding multiple spotlights), with **Light (35%)**, **Medium (55%)**, and **Dark (75%)** backdrop dimming presets and a crisp luminous border.
+- **Adaptive Highlighter (`H`)**: Samples the underlying pixel luminance inside each highlight stroke — using `.multiply` blending on light backgrounds and `.screen` blending with a deepened tint on dark backgrounds so highlighted text stays legible in both Light and Dark Mode screenshots.
+- **Local On-Device OCR (`X` — Recognize Text)**:
+  - Powered 100% locally by **Apple Vision** (`VNRecognizeTextRequest`, `.accurate` recognition level).
+  - Tall screenshots (`> 2560 px`) are automatically processed in overlapping `2048 px` horizontal bands with seam deduplication so small text stays crisp; pure-Latin screenshots automatically run a Latin pass to preserve exact ASCII punctuation and casing.
+  - Click individual lines or drag a marquee (`Shift`-drag to add) to select any subset of text, press `⌘A` to select all, or press `⌘C` / click the floating Liquid Glass bar (**Copy Selected**, **Copy All**, **Translate**).
+- **Local On-Device Screenshot Translation & Annotated Images**:
+  - Powered locally by **Apple's `Translation` framework**, **`NaturalLanguage`**, and **ICU** (instant Simplified ↔ Traditional Chinese conversion without downloading language packs).
+  - Smart filtering automatically skips URLs, file paths, code identifiers, and numeric metrics, while batching short UI labels for cleaner context. When an offline language pair is not yet installed, Nous automatically triggers macOS's native language pack download sheet.
+  - Supports **11 preset target languages** plus **Automatic** target selection (foreign text → your primary language; primary-language text → your secondary language).
+  - Two non-destructive visual modes exported directly into PNGs and clipboard copies:
+    - **Replace**: Samples border background color and contrasting foreground ink to seamlessly replace text in place.
+    - **Annotate**: Keeps original text visible with subtle accent framing and renders adaptive high-contrast bilingual callout cards beside each block.
+  - Hold **`Option`** at any time to peek at the original untranslated screenshot; copy all translated text or toggle visibility with one click.
 
-网页链接的右键菜单提供 **Open in New Tab** 和 **Open Link in New Window**：前者在来源标签下面打开，后者建立独立窗口。来源标签已置顶时，新标签会放在置顶分组之后。按住 ⌘ 点击链接也会在来源标签下面打开新标签。
+### Built-in Screen Recorder & Video Editor
 
-拖出标签页时移动现有页面，保留当前输入、滚动位置和前后退记录；原窗口没有剩余标签时会关闭。拖动中的标签以独立浮层连续跟随鼠标，跨过窗口边缘时不会被裁切；拖入另一窗口的列表会预留插入位置，并用弹性动画落位。拖到同一窗口的网页区域会取消移动。网页元素正在全屏显示时，需要先退出网页全屏再拖出。
+Trigger screen recording from **any app** with `⌥⇧⌘R` (using Carbon global hotkeys — **no Accessibility permission required**).
 
-点击侧边栏顶部按钮或按 **⌘/**，在展开列表与图标竖条之间切换。竖条中的标签只显示 favicon，仍可点击、拖拽排序、拖出及跨窗口移动；复制链接、复制标签、置顶和关闭等操作可通过右键菜单使用。鼠标停留在图标上 **300 ms** 后显示液态玻璃标题提示。
+- **Capture Setup**: Dims everything outside the selected display, custom region, or window (`Space` toggles window vs. area selection). Choose **Microphone**, **System Audio**, and a **Camera Bubble** (built-in, Continuity Camera, or external cameras) from the floating Liquid Glass setup bar.
+- **Non-Destructive Video Editor (`nous://recording/...`)**:
+  - **Auto-Zoom on Clicks**: Automatically generates smooth zoom segments following your recorded mouse clicks, with full timeline controls to add, adjust, or remove zooms.
+  - **Smoothed Cursor & Click Ripples**: Renders a smooth interpolated cursor and configurable click ripple effects.
+  - **Framing & Trimming**: Apply the same gradient/solid backgrounds, padding, corner radius, shadow, and aspect ratios as screenshots; trim start/end on a filmstrip timeline; export via the same GPU-accelerated Core Image compositor used for live preview.
 
-**⌘.** 单独控制完全隐藏侧边栏，再按一次恢复隐藏前的状态。例如先用 ⌘/ 收窄为竖条，再用 ⌘. 隐藏，下一次 ⌘. 会恢复竖条；完全隐藏时按 ⌘/ 则直接展开。展开宽度会保留，切换状态采用 Spring 过渡，并遵循系统“减少动态效果”设置。顶部 **View／视图** 菜单提供两项独立操作。
+### Liquid Glass Picture-in-Picture & Webpage EyeDropper
 
-## 快捷键
+- **Liquid Glass Picture-in-Picture**: Videos popped out into Picture-in-Picture render in a rounded floating window topped with a non-activating Liquid Glass control overlay (hover to reveal, auto-fades during playback) featuring **Play/Pause**, **Back 10s / Forward 10s**, a scrubbable progress bar, **Back to Page**, and **Close**.
+- **Liquid Glass Webpage EyeDropper**: Replaces Chromium's default eyedropper with a native SwiftUI/AppKit color magnifier for the web `EyeDropper` API (`NBEyeDropper`). Tracks smoothly across multiple displays, shows live **sRGB Hex** and **RGB** values, supports **scroll-wheel zoom** (`7×7`–`19×19` pixel grid) and **arrow-key 1px fine nudging**, and samples webpage pixels directly even without Screen Recording permission.
 
-可从 **Help → Keyboard Shortcuts** 打开应用内的快捷键说明，文案跟随系统语言。
+### Library, Browsing Insights & iCloud Sync
 
-| 快捷键 | 功能 |
+Open the unified native Library tab with **`⇧⌘L`** (`nous://library`), featuring a centered Liquid Glass pill navigation bar, inline search, and **9 sections**:
+
+| Section | Shortcut | Description |
+| --- | --- | --- |
+| **All** | `⇧⌘L` | Overview of recent captures, bookmarks, and activity |
+| **History** | `⌘Y` | Searchable local browsing history (bookmarked items starred) |
+| **Bookmarks** | `⌥⌘B` | Manage bookmarks toggled with `⌘D` |
+| **Downloads** | `⇧⌘J` | Live progress indicator, open/reveal in Finder, clear finished |
+| **Screenshots** | — | Browse, reopen in Screenshot Editor, rename, or move to Trash |
+| **Recordings** | — | Browse, reopen in Video Editor, rename, or move to Trash |
+| **Extensions** | — | Installed Chrome extensions and quick link to Chrome Web Store |
+| **Insights** | — | Local-only browsing time and focus analytics |
+| **Updates** | — | Release notes, manual update check, and one-click install |
+
+- **iCloud Drive Sync**: Captures, bookmarks, history, and download records sync through iCloud Drive (`Nous Browser/`) when iCloud Drive is enabled, falling back cleanly to local storage otherwise.
+- **Privacy-First Browsing Insights**: Screen-Time-style analytics recorded **strictly on this Mac (never synced)**. Only site domains are stored (never full URLs or page titles), retained for up to 400 days. View **Day / Week / Month** summaries with period-over-period comparisons, **Top Sites**, **Time per Space**, an hourly **When You Browse** heatmap, **Focus** metrics (average & longest focus stretches), **Sessions**, **Searches**, **Tabs Opened**, and **Tab / Space / Site switches**. Pause or clear anytime.
+
+### Downloads & Native Dialogs
+
+- **Application-Owned Downloads**: Chromium's `ChromeDownloadManagerDelegate` handles Safe Browsing checks and filenames while Nous coordinates a native `NSSavePanel` queue. Active downloads continue cleanly even if you close the source tab, show live progress in **Library → Downloads**, and prompt before quitting if transfers are still running.
+- **Native System Integration**: Tab-modal JavaScript dialogs, HTTP authentication sheets, website permission prompts (camera, microphone, location, clipboard, MIDI, local network, etc.), native file choosers, and confirmation dialogs before handing external protocols (`mailto:`, custom app schemes) to other macOS apps.
+
+### Privacy, Passwords & Persistent Sessions
+
+- **Private Browsing (`⇧⌘N`)**: Opens a dark-appearance Private Window with an isolated session. Browsing history is never saved, and all site data is discarded when the last private window closes.
+- **Native Save & Update Password Prompts**: Signing in on websites presents a native macOS sheet (**Save**, **Update**, **Not Now**, **Never for This Site**) backed directly by Chromium's password store (`Login Data`), so credentials are remembered and autofilled automatically.
+- **Encrypted Password Vault & CSV Import (`⇧⌘P`)**:
+  - Import exported CSV files from **Apple Passwords** or **Chrome** via **Settings → Passwords → Import Passwords…**.
+  - Stored in an **AES-GCM encrypted vault** (`Passwords.vault`) requiring **Touch ID or Mac login password** verification before every import or autofill.
+  - Press **`⇧⌘P`** on an HTTPS sign-in page to unlock and fill matching credentials. Matching strictly checks scheme, host, and port; passwords are never written to logs, tab files, or the clipboard, and forms are never auto-submitted.
+- **Persistent Logins Across Updates**: Website cookies, sessions, and saved passwords survive browser updates without triggering macOS keychain password loops.
+
+### Chrome Extensions
+
+- Powered by Chromium's extension runtime and connected to the **Chrome Web Store**.
+- Open **Library → Extensions** or the sidebar `+` **→ Extensions** menu to visit Chrome Web Store, launch extension popups or options pages, toggle extensions on/off, or uninstall them with native confirmation sheets.
+- *Compatibility note*: Extensions that rely on Chrome's native `TabStripModel` window/tab-strip UI APIs or Chrome Side Panel currently have compatibility limitations.
+
+### AI Agents (MCP Server)
+
+Nous Browser includes a built-in **Model Context Protocol (MCP)** stdio server (`NousBrowserMCP`, built with the official Swift MCP SDK `0.12.1`) — **disabled by default**, requiring **no Node.js or Python**, and communicating solely over a per-user local Unix socket (no LAN or public HTTP ports).
+
+- **One-Click Setup (`Settings → AI Agents (MCP)`)**:
+  - One-click **Add** buttons for **Codex / ChatGPT** (`~/.codex/config.toml`) and **Claude Desktop** (`claude_desktop_config.json`).
+  - One-click **Copy Command** for **Claude Code**.
+  - Expandable JSON configuration for any other local MCP stdio client.
+  - Auto-launches Nous Browser when a configured agent connects, and displays recent agent activity in Settings.
+- **23 Exposed Tools**:
+  - **Windows & Tabs**: `browser_list_windows`, `browser_list_tabs`, `browser_new_window`, `browser_new_tab`, `browser_select_tab`, `browser_close_tab`
+  - **Navigation & Reading**: `browser_navigate`, `browser_back`, `browser_forward`, `browser_reload`, `browser_snapshot` (up to 50,000 chars and 300 visible interactive elements; password fields excluded), `browser_screenshot` (PNG up to 2,000 px wide)
+  - **Interaction**: `browser_click`, `browser_fill` (blocks password and file inputs), `browser_press_key`, `browser_scroll`
+  - **Spaces, Groups & Layout**: `browser_get_layout`, `browser_apply_layout` (declarative, idempotent Spaces/Groups/Pins/Tabs builder), `browser_space`, `browser_delete_space`, `browser_group`, `browser_close_group`, `browser_tab`
+
+See [Docs/MCP.md](Docs/MCP.md) for full configuration details, safety boundaries, and troubleshooting.
+
+### Settings, Performance & Localization
+
+Press **`⌘,`** to open the Safari-style multi-pane Settings window with **8 panes**:
+
+1. **Search**: Choose default search engine (9 engines).
+2. **Default Browser**: Check status and set Nous Browser as your macOS default HTTP/HTTPS browser.
+3. **Quick Access**: Add, edit, reorder, remove, or restore default `⌘L` Quick Access websites.
+4. **Passwords**: Import CSV passwords from Apple Passwords or Chrome.
+5. **Appearance**: Follow System / Light / Dark mode (live switching without reloading pages), toggle sidebar traffic-light buttons, and customize window corner radius (`0–40 pt`).
+6. **Capture**: Record custom shortcuts for Take Screenshot, Record Screen, and Capture Page with conflict detection.
+7. **Performance**: Configure Chromium **Memory Saver** (**Off**, **Moderate**, **Balanced**, **Maximum**) and manage an **Always active** domain exclusion list (subdomains included).
+8. **AI Agents (MCP)**: Enable/disable local MCP access, one-click client setup, and recent agent activity.
+
+**11 Built-in Languages** (automatically follows macOS or per-app language settings, falling back to English):
+English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Deutsch · Français · Español · Português (Brasil) · Italiano · Русский.
+
+---
+
+## Keyboard Shortcuts
+
+You can also view shortcuts anytime inside the app via **Help → Keyboard Shortcuts** (see [Docs/KeyboardShortcuts.md](Docs/KeyboardShortcuts.md)).
+
+### Browser & Navigation
+
+| Shortcut | Action |
 | --- | --- |
-| ⌘ / | 在展开侧边栏与图标竖条之间切换；完全隐藏时展开侧边栏 |
-| ⌘ . | 完全隐藏侧边栏；再按一次恢复隐藏前的展开或图标竖条状态 |
-| ⌘ L | 打开或关闭网址／搜索输入框 |
-| ⌘ , | 打开设置 |
-| ⌘ N | 新建窗口 |
-| ⇧ ⌘ N | 新建隐私窗口 |
-| ⌘ T | 在当前窗口新建标签页 |
-| ⌘ W | 关闭当前标签页；最后一个标签页关闭时关闭所在窗口 |
-| ⌘ ⇧ W | 关闭当前窗口 |
-| ⌘ ⇧ T | 重新打开最近关闭的标签页 |
-| ⌘ ⇧ ] / ⌘ ⇧ [，或 Control Tab / Control ⇧ Tab，或 ⌘ ⌥ → / ⌘ ⌥ ← | 下一个／上一个标签页 |
-| ⌘ 1–8 / ⌘ 9 | 按列表位置选择标签页／选择最后一个标签页 |
-| 后退：⌘ ← 或 ⌘ [；前进：⌘ → 或 ⌘ ] | 后退／前进；在地址框和网页编辑区中，⌘←／⌘→ 仍用于文本移动 |
-| ⌘ R | 重新加载网页 |
-| ⌘ ⇧ R | 向源站重新验证缓存并刷新；保留登录 Cookie 和网站数据 |
-| ⌘ F / ⌘ G / ⌘ ⇧ G | 页面查找／下一个／上一个匹配 |
-| ⌘ +（或 ⌘ =）/ ⌘ - / ⌘ 0 | 页面放大／缩小／恢复 100% |
-| Esc | 关闭地址／查找浮层；没有浮层时停止加载 |
-| ⌘ ⇧ C | 复制当前网址 |
-| ⌘ ⇧ P | 验证并填写当前网站保存的密码 |
-| ⌘ D | 添加／移除书签 |
-| ⇧ ⌘ L / ⌘ Y / ⇧ ⌘ J / ⌥ ⌘ B | 资料库／历史记录／下载／书签 |
-| ⌥ ⇧ ⌘ S / ⌥ ⇧ ⌘ R / ⌥ ⇧ ⌘ P | 截图／录屏／截取当前网页（可在设置中修改） |
-| ⌥ ⌘ → / ⌥ ⌘ ← | 下一个／上一个空间 |
-| ⌥ ⌘ N | 新建分组 |
+| `⌘ L` | Open / close floating Address & Search Palette |
+| `⌘ T` | New tab |
+| `⌘ N` / `⇧ ⌘ N` | New window / New private window |
+| `⌘ W` / `⇧ ⌘ W` | Close tab (closes window on last tab) / Close window |
+| `⇧ ⌘ T` | Reopen recently closed tab |
+| `⌘ ,` | Open Settings |
+| `⌘ /` | Toggle Expanded Sidebar ↔ Compact Icon Rail |
+| `⌘ .` | Hide / show Sidebar (restores previous state) |
+| `⌥ ⌘ ←` / `⌥ ⌘ →` | Previous / Next Space |
+| `⌥ ⌘ N` | New tab group |
+| `⇧ ⌘ ]` / `⇧ ⌘ [` (or `⌃ Tab` / `⌃ ⇧ Tab`) | Next / Previous tab |
+| `⌘ 1`–`8` / `⌘ 9` | Select tab by position / Select last tab |
+| `⌘ [` or `⌘ ←` / `⌘ ]` or `⌘ →` | Back / Forward (text editing keeps `⌘←` / `⌘→`) |
+| `⌘ R` / `⇧ ⌘ R` | Reload / Reload without cache |
+| `Esc` | Dismiss palette or Find bar, otherwise Stop Loading |
+| `⌘ F` / `⌘ G` / `⇧ ⌘ G` | Find on page / Next match / Previous match |
+| `⌘ +` (`⌘ =`) / `⌘ −` / `⌘ 0` | Zoom in / Zoom out / Actual size (100%) |
+| `⌃ ⌘ F` | Enter / exit Full Screen |
+| `⌘ P` | Print page |
+| `⇧ ⌘ C` | Copy current page link |
+| `⇧ ⌘ P` | Unlock and fill saved password |
+| `⌘ D` | Add / remove bookmark |
+| `⇧ ⌘ L` / `⌘ Y` / `⇧ ⌘ J` / `⌥ ⌘ B` | Open Library / History / Downloads / Bookmarks |
+| `⌥ ⇧ ⌘ S` / `⌥ ⇧ ⌘ R` / `⌥ ⇧ ⌘ P` | Take Screenshot (global) / Record Screen (global) / Capture Page (customizable) |
 
-## 登录状态与密码
+### Screenshot Editor Shortcuts
 
-### 保留网站登录状态
-
-1.4.0 起，网站登录、Chromium 保存的密码与导入的密码库在**更新后继续保留**，且不会弹出钥匙串密码框。
-
-当前发行包采用 ad-hoc 签名，macOS 会把钥匙串条目绑定到某一个具体构建，因此 Nous 不再把加密密钥放在钥匙串，而是保存在 `~/Library/Application Support/Nous Browser/Secrets/storage.key`（仅当前用户可读）。这与 WebKit 浏览器把网站数据保存在用户资料目录中的方式相当；请像保护整个用户目录一样保护它。
-
-**从 1.1.x（WebKit）或更早的 Chromium 构建升级到 1.4.0 时需要再登录一次**：旧构建的密钥只能由旧构建读取。之后的更新不再需要。
-
-### 截图与录屏权限
-
-macOS 通过应用签名识别「屏幕与系统录音」授权。1.4.22 和 1.4.23 使用按构建变化的临时签名。后续正式包会检查发行身份的连续性，从临时签名版本首次升级时，系统可能再询问一次。[应用签名与更新](Docs/Updates.md#密钥和-macos-授权)
-
-### 从 Apple「密码」或 Chrome 导入
-
-1. 在 Apple「密码」或 Chrome 密码管理器中，使用其导出功能生成密码 CSV。
-2. 在 Nous Browser 中打开 **设置 → 密码 → 导入密码…**，再选择该 CSV 文件。
-3. 按 macOS 提示使用 **Mac 登录密码或 Touch ID** 完成设备验证。
-4. 查看导入结果，然后将导出的 CSV 移到废纸篓。CSV 内含可直接读取的明文密码，请妥善处理。
-
-打开支持的 HTTPS 登录页面后，点击“填写密码”或按 **⌘⇧P**。完成设备验证后，选择要使用的账号；只有一个匹配账号时会直接填写。应用不会自动提交登录表单。
-
-填写严格匹配密码条目的**协议、主机和端口**，并检查当前标签页与表单是否仍然有效。跨域 iframe、隐藏字段和更改密码表单不在支持范围内；部分网站可能限制嵌入式浏览器登录或要求额外验证。
-
-### 存储与限制
-
-- 导入的密码库以 AES-GCM 加密保存在 `~/Library/Application Support/Nous Browser/Passwords.vault`。每次导入或读取前都要求 Touch ID 或 Mac 登录密码验证。
-- 密码不会写入标签页文件、日志或剪贴板。解锁后的账号列表会在关闭、切换到后台、页面变化或超时后清除。
-- CSV 导入是用户主动进行的迁移；不读取 Safari／Chrome 内部密码库或 iCloud 钥匙串，不迁移通行密钥或验证码。
-
-## 本地数据
-
-| 数据 | 位置 |
+| Shortcut | Action |
 | --- | --- |
-| 窗口、标签页、分组 | `~/Library/Application Support/Nous Browser/session*.json`、`session-windows/` |
-| 空间与固定项（各窗口共享） | `~/Library/Application Support/Nous Browser/session-spaces.json` |
-| 本机访问记录与网页推荐 | `~/Library/Application Support/Nous Browser/history.json` |
-| 资料库（截图、录屏、书签、历史与下载记录） | iCloud 云盘 `Nous Browser/`；未开启 iCloud 云盘时为 `~/Library/Application Support/Nous Browser/Library/` |
-| Cookie、网站存储、Chromium 保存的密码 | `~/Library/Application Support/Nous Browser/Chromium/Local/GitHub/` |
-| 加密密钥 | `~/Library/Application Support/Nous Browser/Secrets/storage.key` |
-| 导入的密码库 | `~/Library/Application Support/Nous Browser/Passwords.vault` |
-| 网站图标缓存 | `~/Library/Caches/Nous Browser/Favicons/` |
-| 应用偏好与快捷键 | macOS `UserDefaults`，应用标识 `com.cellier.nous-browser` |
+| `V` / `A` / `R` / `O` / `L` / `P` | Select / Arrow / Rectangle / Ellipse / Line / Pen |
+| `H` / `S` | Adaptive Highlight / Spotlight Region Highlight |
+| `T` / `N` / `B` / `C` | Text / Step Number / Pixelate / Crop |
+| `X` | Recognize Text (On-Device OCR) |
+| `Hold ⌥ (Option)` | Peek at original untranslated screenshot |
+| `⌘ A` / `⌘ C` (in OCR mode) | Select all recognized lines / Copy selected or all text |
+| `⌘ C` / `⌘ S` | Copy rendered PNG / Save PNG As… |
+| `⌘ Z` / `⇧ ⌘ Z` | Undo / Redo |
+| `⌘ +` / `⌘ −` / `⌘ 0` | Canvas zoom in / out / fit |
 
-删除应用文件不会自动清除以上数据。
+---
 
-网页推荐记录只保存在本机。升级后会先纳入现有标签页，之后随实际访问逐步积累频率；中文标点只归一化网址主机，搜索句子和网址路径、查询参数保留原文。
+## Installation & Updates
 
-新标签页标题使用 Instrument Serif 字体，随应用打包，许可见 `Resources/Fonts/OFL.txt`。
+### System Requirements
 
-## 从源码构建
+- **macOS 26.0 or later**
+- **Apple Silicon (`arm64`)** Mac (no Intel build is distributed)
 
-安装 Xcode 并完成首次启动配置，在仓库根目录运行：
+### Install from Release DMG
+
+1. Download the latest `.dmg` from [GitHub Releases](https://github.com/UndefinedWork/Nous-Browser/releases/latest).
+2. Open the disk image and drag **Nous Browser.app** into **Applications**.
+3. Launch Nous Browser from Applications and eject the disk image.
+4. *(Optional)* Set as your default browser in **Settings → Default Browser**.
+
+### Automatic Updates (Sparkle)
+
+GitHub releases ship with **Sparkle `2.10.1`** and EdDSA-signed update feeds and archives:
+
+- Checks automatically every 4 hours (never downloads or restarts without your confirmation).
+- Check manually anytime via **Nous Browser → Check for Updates…** or **Library → Updates**.
+- See [Docs/Updates.md](Docs/Updates.md) for signing, verification, and release publishing details.
+
+---
+
+## Local Data Storage
+
+Removing the `.app` bundle does **not** automatically delete your user data.
+
+| Data | Location |
+| --- | --- |
+| Windows, tabs, and groups | `~/Library/Application Support/Nous Browser/session*.json`, `session-windows/` |
+| Shared Spaces and pinned items | `~/Library/Application Support/Nous Browser/session-spaces.json` |
+| Local history & address suggestions | `~/Library/Application Support/Nous Browser/history.json` |
+| Browsing Insights (local only) | `~/Library/Application Support/Nous Browser/insights.json` |
+| Library (bookmarks, screenshots, recordings, edits) | iCloud Drive `Nous Browser/` (or `~/Library/Application Support/Nous Browser/Library/` when iCloud Drive is off) |
+| Chromium profile (cookies, storage, extensions, saved passwords) | `~/Library/Application Support/Nous Browser/Chromium/Local/GitHub/` |
+| Local storage encryption key | `~/Library/Application Support/Nous Browser/Secrets/storage.key` |
+| Imported encrypted password vault | `~/Library/Application Support/Nous Browser/Passwords.vault` |
+| Favicon cache | `~/Library/Caches/Nous Browser/Favicons/` |
+| MCP local Unix socket | `~/.local/share/NousBrowser/automation/bridge.sock` |
+| Preferences & capture shortcuts | macOS `UserDefaults` (`com.cellier.nous-browser`) |
+
+---
+
+## Architecture
+
+Nous Browser uses a **Dia/Arc-style direct Chromium embedding** rather than CEF ([Engine/README.md](Engine/README.md), [Docs/Dia-Architecture-Research.md](Docs/Dia-Architecture-Research.md)):
+
+```text
+Nous Browser.app/Contents/
+├── MacOS/
+│   ├── NousBrowser                  # Swift 6 (AppKit + SwiftUI + Liquid Glass), links NousCore
+│   └── NousBrowserMCP               # Standalone MCP stdio bridge (Swift MCP SDK 0.12.1)
+├── Frameworks/
+│   ├── NousCore.framework/          # Chromium 156.0.8078.80 //chrome + //nous ObjC/C++ bridge
+│   │   └── Versions/156.0.8078.80/
+│   │       ├── NousCore             # Framework binary (exported Clang module)
+│   │       ├── Helpers/             # Chromium Renderer, GPU, Alerts, Utility helpers
+│   │       └── Resources/ Libraries/
+│   └── Sparkle.framework/           # Sparkle 2.10.1 signed auto-updater
+└── Resources/
+    ├── *.lproj/                     # 11 localizations
+    └── Fonts/                       # Instrument Serif (OFL)
+```
+
+### Swift Targets (`Package.swift`)
+
+- **`Sources/NousBrowser/`**: Main macOS browser application (`BrowserShell`, `SpaceSidebar`, `AddressPalette`, `LibraryView`, `InsightsView`, `Capture/*`, `EyeDropper`, `PictureInPicturePlayer`, `BrowserExtensionStore`, `BrowserPasswordStore`, `BrowserAutomationService`, `BrowserUpdater`).
+- **`Sources/NousAutomation/`**: Shared typed MCP tool catalog (23 tools), strict JSON schema validator, and Unix-socket IPC protocol.
+- **`Sources/NousMCP/`**: Lightweight standalone stdio executable (`NousBrowserMCP`) bridging MCP clients to the running browser.
+- **`Engine/nous/` & `Engine/patches/`**: Custom Objective-C++/C++ embedding layer (`NousBrowserApplication`, `NBChromiumView`, downloads, extensions, eyedropper, Picture-in-Picture, password save prompt hook) plus idempotent Chromium patches (`apply_chromium_patches.py`).
+
+---
+
+## Building from Source, Testing & Packaging
+
+Building requires **Xcode** with **Swift 6.2+** on Apple Silicon macOS 26+. Building `NousCore.framework` from scratch requires a local Chromium source tree and `depot_tools` — see [Docs/Chromium-Build.md](Docs/Chromium-Build.md) and [Engine/README.md](Engine/README.md).
+
+### Build
 
 ```sh
-zsh Scripts/build.sh                              # NousCore 引擎 + Swift + 打包
-NOUS_SKIP_ENGINE_BUILD=1 zsh Scripts/build.sh     # 只改 Swift 时跳过引擎
+# Full build: NousCore engine + Swift + app bundle
+zsh Scripts/build.sh
+
+# Swift-only build (reuses prebuilt .build/nouscore/sdk/NousCore.framework)
+NOUS_SKIP_ENGINE_BUILD=1 zsh Scripts/build.sh
+
+# Launch the built app
 open "build/Nous Browser.app"
 ```
 
-`Scripts/build-nouscore.sh` 把 `Engine/nous` 链入 Chromium 源码树、应用 `Engine/patches/apply_chromium_patches.py`，编译出 `.build/nouscore/sdk/NousCore.framework`；`Scripts/build-chromium.sh` 编译 Swift、打包并添加无需私钥的 ad-hoc 签名，不安装应用。架构与补丁说明见 [Engine/README.md](Engine/README.md) 和 [Chromium 构建说明](Docs/Chromium-Build.md)。
-
-## 测试
+### Test
 
 ```sh
-zsh Scripts/test.sh          # 需先运行 Scripts/build-nouscore.sh 生成 NousCore SDK
+# Run unit tests (requires NousCore SDK from Scripts/build-nouscore.sh)
+zsh Scripts/test.sh
 ```
 
-单元测试使用合成数据和模拟凭据后端，不能替代真实中文输入法、Finder 拖放、网站登录、升级与长时间性能验收。快捷键核对见 [KeyboardShortcuts](Docs/KeyboardShortcuts.md)。**目前没有充分配对测量证明性能与 Chrome 相同。**
-
-需要手动检查导航、下载和登录状态保留时，可启动本机测试页面：
+For manual QA of sessions, logins, downloads, full screen, and popups, run the local test fixture server:
 
 ```sh
 python3 Tests/Fixtures/browser_test_server.py
 ```
 
-在应用中访问 `http://127.0.0.1:8765/`，使用页面提供的虚构账号登录、保存测试备注，然后正常退出并重新打开应用，检查会话和备注是否保留。`/browser-profile` 提供浏览器身份检查，`/web-compatibility` 提供网页全屏与弹窗行为检查。
+Then visit `http://127.0.0.1:8765/` (plus `/browser-profile`, `/web-compatibility`, and `/downloads`) in Nous Browser.
 
-`/downloads` 提供系统保存框、改名、取消、覆盖、Blob、data URL、带模拟登录状态的附件，以及图片／音频右键下载测试。所有文件与登录数据均为本地生成的测试内容。
-
-## 打包安装文件
-
-在开发 Mac 上完成 Release 构建后，运行以下命令为 GitHub 准备安装包。
+### Package a Release
 
 ```sh
 zsh Scripts/package-release.sh --for-github
 ```
 
-安装镜像、ZIP 和 SHA256 校验文件生成在 `dist/`。脚本会核对版本、实际 CPU 架构和应用签名，并验证 DMG 与 ZIP 的内容。
+Produces and verifies `Nous-Browser-<version>-macOS-arm64.dmg`, `.zip`, and `SHA256SUMS.txt` under `dist/`. Follow [Docs/Updates.md](Docs/Updates.md) to publish via the GitHub Actions `Publish Nous Update` workflow.
 
-从另一台 Mac 上传草稿、让 GitHub 签名并推送给老用户，请按[发版手册](Docs/Updates.md)操作。
+---
+
+## Acknowledgments & Notices
+
+- New tab and Library display headings use **Instrument Serif**, bundled under the SIL Open Font License ([Resources/Fonts/OFL.txt](Resources/Fonts/OFL.txt)).
+- Open-source and third-party license notices (Chromium, Sparkle, Swift MCP SDK, and bundled components) are included in [Resources/ThirdPartyNotices.txt](Resources/ThirdPartyNotices.txt).
