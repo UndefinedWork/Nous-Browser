@@ -237,7 +237,6 @@ final class ScreenshotEditorModel {
     var editingTextID: UUID?
     var draftCrop: CGRect?
     var draft: ScreenshotAnnotation?
-    var showsInspector = (NSApp.keyWindow?.frame.width ?? 1200) >= 1000
     var toast: String?
 
     // On-device OCR state
@@ -1234,7 +1233,7 @@ private struct ScreenshotEditor: View {
             let content = model.tool == .crop ? CGRect(origin: .zero, size: model.imageSize) : (model.document.crop ?? CGRect(origin: .zero, size: model.imageSize))
             let style = model.tool == .crop ? CaptureStyle() : model.document.style
             let canvas = style.layout(content: content.size).canvas
-            let inspectorWidth: CGFloat = model.showsInspector ? 252 : 0
+            let inspectorWidth: CGFloat = 252
             let available = CGSize(width: geometry.size.width - inspectorWidth - 64, height: geometry.size.height - 132)
             let fit = max(0.05, min(available.width / max(canvas.width, 1), available.height / max(canvas.height, 1), 2 / max(1, model.unit)))
             let viewport = CGSize(width: geometry.size.width - inspectorWidth, height: geometry.size.height - 56)
@@ -1256,19 +1255,19 @@ private struct ScreenshotEditor: View {
                 .padding(.top, 56)
                 .animation(reduceMotion ? nil : BrowserMotion.spring, value: model.document.style)
                 .animation(reduceMotion ? nil : BrowserMotion.spring, value: model.document.crop)
-                .animation(reduceMotion ? nil : BrowserMotion.spring, value: model.showsInspector)
             }
             .overlay(alignment: .bottomLeading) {
                 CanvasZoomControl(zoom: $zoom, scale: fit * zoom).padding(16)
             }
-            .overlay(alignment: .top) { ScreenshotToolbar(model: model).padding(.top, 16) }
+            .overlay(alignment: .top) {
+                ScreenshotToolbar(model: model)
+                    .padding(.top, 16)
+                    .padding(.trailing, inspectorWidth)
+            }
             .overlay(alignment: .topTrailing) {
-                if model.showsInspector {
-                    ScreenshotInspector(model: model)
-                        .frame(width: 236)
-                        .padding(.top, 66).padding(.trailing, 16).padding(.bottom, 16)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
+                ScreenshotInspector(model: model)
+                    .frame(width: 236)
+                    .padding(.top, 16).padding(.trailing, 16).padding(.bottom, 16)
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 10) {
@@ -1285,7 +1284,6 @@ private struct ScreenshotEditor: View {
                 }
                 .padding(.bottom, 22).padding(.trailing, inspectorWidth)
             }
-            .animation(reduceMotion ? nil : BrowserMotion.spring, value: model.showsInspector)
             .animation(reduceMotion ? nil : BrowserMotion.spring, value: model.tool == .ocr)
         }
         // On-device Apple Translation pack download sheet when a language pair isn't installed yet.
@@ -1562,7 +1560,6 @@ private struct ScreenshotToolbar: View {
 
                 iconButton("arrow.uturn.backward", L10n.string("Undo"), disabled: model.history.undoStack.isEmpty, action: model.undo)
                 iconButton("arrow.uturn.forward", L10n.string("Redo"), disabled: model.history.redoStack.isEmpty, action: model.redo)
-                iconButton("sidebar.right", L10n.string("Inspector"), disabled: false) { model.showsInspector.toggle() }
             }
             .padding(4)
             .glassEffect(.regular, in: Capsule())
@@ -1581,46 +1578,87 @@ private struct ScreenshotToolbar: View {
 private struct ScreenshotInspector: View {
     @Bindable var model: ScreenshotEditorModel
     @State private var anchor = ShareAnchor()
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var selectedTargetOption: TranslationTargetOption {
+        TranslationTargetOption.presets.first { $0.identifier == model.targetLanguageID }
+            ?? TranslationTargetOption.presets[0]
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
                 InspectorSection(title: L10n.string("Text & Translate")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            Button { model.copyRecognizedText(selectedOnly: false) } label: {
-                                Label(L10n.string("Copy Text"), systemImage: "text.viewfinder")
-                                    .frame(maxWidth: .infinity)
+                        HStack(spacing: 8) {
+                            InspectorActionTile(
+                                title: L10n.string("Copy Text"),
+                                symbol: "text.viewfinder",
+                                isLoading: model.isRecognizingText,
+                                isActive: model.tool == .ocr
+                            ) {
+                                model.copyRecognizedText(selectedOnly: false)
                             }
                             .disabled(model.isRecognizingText)
 
-                            Button { model.translateImage() } label: {
-                                Label(L10n.string("Translate"), systemImage: "translate")
-                                    .frame(maxWidth: .infinity)
+                            InspectorActionTile(
+                                title: L10n.string("Translate"),
+                                symbol: "translate",
+                                isLoading: model.isTranslating,
+                                isActive: model.document.hasVisibleTranslations
+                            ) {
+                                model.translateImage()
                             }
                             .disabled(model.isTranslating)
                         }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
 
-                        HStack {
-                            Text(L10n.string("Target"))
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Picker("", selection: $model.targetLanguageID) {
-                                ForEach(TranslationTargetOption.presets) { option in
-                                    Text(option.displayName).tag(option.identifier)
+                        Menu {
+                            ForEach(TranslationTargetOption.presets) { option in
+                                Button {
+                                    guard model.targetLanguageID != option.identifier else { return }
+                                    model.targetLanguageID = option.identifier
+                                    if !model.document.translations.isEmpty || model.pendingDownloadPair != nil {
+                                        model.translateImage()
+                                    }
+                                } label: {
+                                    if model.targetLanguageID == option.identifier {
+                                        Label(option.displayName, systemImage: "checkmark")
+                                    } else {
+                                        Text(option.displayName)
+                                    }
                                 }
                             }
-                            .labelsHidden()
-                            .controlSize(.small)
-                            .onChange(of: model.targetLanguageID) { _, _ in
-                                if !model.document.translations.isEmpty || model.pendingDownloadPair != nil {
-                                    model.translateImage()
-                                }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "globe")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                Text(L10n.string("Target"))
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 6)
+                                Text(selectedTargetOption.displayName)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(
+                                Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06), lineWidth: 0.5)
                             }
                         }
+                        .menuStyle(.borderlessButton)
+                        .buttonStyle(.plain)
 
                         if model.pendingDownloadPair != nil {
                             Button {
@@ -1717,7 +1755,68 @@ private struct ScreenshotInspector: View {
             .padding(16)
         }
         .scrollIndicators(.hidden)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+private struct InspectorActionTile: View {
+    let title: String
+    let symbol: String
+    var isLoading = false
+    var isActive = false
+    let action: () -> Void
+    @State private var hovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Group {
+                    if isLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: symbol)
+                            .font(.system(size: 15, weight: .medium))
+                    }
+                }
+                .frame(height: 18)
+                .foregroundStyle(isActive ? Color.accentColor : Color.primary)
+
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isActive ? Color.accentColor : Color.primary.opacity(0.88))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 52)
+            .background(tileFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(tileBorder, lineWidth: isActive ? 1 : 0.5)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+    }
+
+    private var tileFill: Color {
+        if isActive {
+            return Color.accentColor.opacity(colorScheme == .dark ? 0.20 : 0.12)
+        }
+        if hovered {
+            return Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.085)
+        }
+        return Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045)
+    }
+
+    private var tileBorder: Color {
+        if isActive {
+            return Color.accentColor.opacity(0.35)
+        }
+        return Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06)
     }
 }
 

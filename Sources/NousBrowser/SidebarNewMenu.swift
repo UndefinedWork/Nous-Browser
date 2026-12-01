@@ -84,6 +84,15 @@ final class SidebarNewMenu: NSObject {
             },
             captureItem(.recording, capture.isRecording ? "Stop Recording" : "Record Screen",
                         capture.isRecording ? "stop.circle" : "record.circle") { capture.toggleRecording() },
+            item("Download Video", "arrow.down.square") { [controller] in
+                VideoDownloadManager.shared.prepareFromActiveTab(controller.model.selectedTab)
+                controller.dismissAddress()
+                if controller.model.isPrivate {
+                    VideoDownloadManager.shared.openInRegularWindow?()
+                } else {
+                    controller.model.openNativePage(.videoDownloader)
+                }
+            },
             .separator(),
             item("Settings", "gearshape", key: ",") {
                 NSApp.sendAction(#selector(BrowserAppDelegate.showSettings(_:)), to: nil, from: nil)

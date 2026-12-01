@@ -16,9 +16,9 @@ A lightweight, native macOS browser crafted with Swift 6, SwiftUI, AppKit, Liqui
 
 ---
 
-**Nous Browser** combines macOS 26's native **Liquid Glass** interface with a full **Chromium (`156.0.8078.80`)** engine compiled directly into `NousCore.framework` (`//chrome` + `//nous`, with no CEF layer). Beyond clean, distraction-free browsing with Spaces, Groups, and an adaptive sidebar, it ships with an on-device **Screenshot & Screen Recording Studio** (with local Vision OCR, Spotlight highlight, and Apple Translation image overlays), a native **Liquid Glass Picture-in-Picture player** and **Webpage EyeDropper**, a unified iCloud-synced **Library** with privacy-first **Browsing Insights**, **Chrome Extensions**, and a built-in **MCP server** for local AI agents.
+**Nous Browser** combines macOS 26's native **Liquid Glass** interface with a full **Chromium (`156.0.8078.80`)** engine compiled directly into `NousCore.framework` (`//chrome` + `//nous`, with no CEF layer). Beyond clean, distraction-free browsing with Spaces, Groups, and an adaptive sidebar, it ships with a turnkey **Built-in Video Downloader** (X / Twitter, YouTube, Bilibili, TikTok, Instagram, HLS, and 1,000+ sites), an on-device **Screenshot & Screen Recording Studio** (with local Vision OCR, Spotlight highlight, and Apple Translation image overlays), a native **Liquid Glass Picture-in-Picture player** and **Webpage EyeDropper**, a unified iCloud-synced **Library** with privacy-first **Browsing Insights**, **Chrome Extensions**, and a built-in **MCP server** for local AI agents.
 
-> Current source version: **1.4.25 (Build 81)** · Requires **macOS 26.0+** on **Apple Silicon (`arm64`)**.
+> Current source version: **1.4.26 (Build 82)** · Requires **macOS 26.0+** on **Apple Silicon (`arm64`)**.
 
 ## Table of Contents
 
@@ -26,6 +26,7 @@ A lightweight, native macOS browser crafted with Swift 6, SwiftUI, AppKit, Liqui
   - [Spaces, Pins, Groups & Adaptive Sidebar](#spaces-pins-groups--adaptive-sidebar)
   - [Floating Address Palette & Smart Search](#floating-address-palette--smart-search)
   - [Multi-Window, Live Tab Transfer & Popups](#multi-window-live-tab-transfer--popups)
+  - [Built-in Video Downloader](#built-in-video-downloader)
   - [Built-in Screenshot Studio (OCR, Spotlight & Translation)](#built-in-screenshot-studio-ocr-spotlight--translation)
   - [Built-in Screen Recorder & Video Editor](#built-in-screen-recorder--video-editor)
   - [Liquid Glass Picture-in-Picture & Webpage EyeDropper](#liquid-glass-picture-in-picture--webpage-eyedropper)
@@ -55,7 +56,7 @@ A lightweight, native macOS browser crafted with Swift 6, SwiftUI, AppKit, Liqui
   - **Expanded**: Full resizable list with drag-to-resize handle (double-click the handle to restore default width).
   - **Compact Icon Rail (`⌘/`)**: 60 pt favicon-only strip supporting clicking, drag-reordering, cross-window drag, right-click actions, and Liquid Glass tooltips after a 300 ms hover.
   - **Completely Hidden (`⌘.`)**: Maximizes webpage space and remembers whether the sidebar was expanded or compact when toggled back. Transitions use spring physics and respect macOS Reduce Motion.
-- **Unified Navigation & `+` Menu**: Back, Forward, and Reload are combined into a single Liquid Glass control (vertical in compact mode). The `+` **Add New** button opens a native menu for New Tab, New Group, New Window, New Private Window, Spaces, Extensions, Screenshot, Record Screen, and Settings.
+- **Unified Navigation & `+` Menu**: Back, Forward, and Reload are combined into a single Liquid Glass control (vertical in compact mode). The `+` **Add New** button opens a native menu for New Tab, New Group, New Window, New Private Window, Spaces, Extensions, Screenshot, Record Screen, **Download Video**, and Settings.
 - **Customizable Window Chrome**: Optional traffic-light buttons inside the sidebar (hidden automatically when the sidebar is hidden) and adjustable window corner radius (`0–40 pt`, default `28 pt`; full screen always uses square corners).
 
 ### Floating Address Palette & Smart Search
@@ -72,6 +73,15 @@ A lightweight, native macOS browser crafted with Swift 6, SwiftUI, AppKit, Liqui
 - **Smart Link Opening**: Command-clicking a link or choosing **Open in New Tab** places the new tab directly beneath its opener (or right below the pinned area if opened from a pinned tab). **Open Link in New Window** creates an independent window.
 - **Transient Sign-In & Payment Popups**: Pages launched via `window.open()` open in clean, sidebar-free transient popup windows that always show the site hostname in the title bar subtitle for phishing protection and automatically close without cluttering your saved session.
 - **Page Tools**: In-page find (`⌘F` / `⌘G` / `⇧⌘G`), per-site zoom (`⌘+` / `⌘−` / `⌘0`), cache-bypassing reload (`⇧⌘R`, preserving cookies and site data), native printing (`⌘P`), copy current URL (`⇧⌘C`), and an isolated IME composition guard for Zoom Slides.
+
+### Built-in Video Downloader
+
+Open the native **`nous://video-downloader`** tab from the sidebar **`+` (Add New) → Download Video** menu or **File → Download Video**. When opened from a video page, Nous automatically offers a one-click **Use Current Tab** chip.
+
+- **Zero-Setup Out of the Box**: Ships with SHA-256 verified standalone `yt-dlp`, `Deno`, and static `FFmpeg` / `FFprobe` bundled inside the app so downloading works immediately on first launch, with a one-click in-app engine updater backed by direct GitHub Releases downloads (no anonymous API rate limits).
+- **Wide Platform & Link Support**: Paste links or share text from **X / Twitter** (including `fxtwitter`/`vxtwitter` links), **YouTube**, **Bilibili**, **TikTok**, **Douyin**, **Instagram**, **Xiaohongshu / RedNote**, **Vimeo**, **Twitch**, **Reddit**, **Facebook**, **HLS (`.m3u8`)** streams, direct media URLs, and 1,000+ other sites — automatically unwrapping redirect links and sanitizing filenames within macOS APFS byte limits.
+- **Preview Formats, Quality & Clips**: Analyze any link first to inspect thumbnail, duration, orientation, available resolution tiers (`4K`, `1440p`, `1080p`, `720p`, `480p`, `360p`) with estimated file sizes, and multi-video posts or playlists with per-item checkboxes. Choose macOS-compatible **MP4 (H.264/AAC)**, **Original (Best)**, or audio-only **M4A / MP3 / FLAC**; optionally embed subtitles, download a specific time range (`From` – `To` with optional frame-accurate cutting), or record live streams with graceful **Stop & Save**.
+- **System Proxy & Native Nous Browser Cookies**: Automatically inherits macOS system proxy settings (HTTP / HTTPS / SOCKS5 with bypass exceptions) and masks proxy URLs in logs. Public links never send cookies by default; for age-gated or sign-in-only videos, retry with domain-scoped temporary cookies exported safely from your active **Nous Browser** session (or Chrome, Safari, Firefox, Edge, Brave, or `cookies.txt`), deleted immediately after download.
 
 ### Built-in Screenshot Studio (OCR, Spotlight & Translation)
 

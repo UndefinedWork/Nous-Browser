@@ -162,6 +162,9 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                  title: { L10n.string(CaptureCoordinator.shared.isRecording ? "Stop Recording" : "Record Screen") }) {
                 CaptureCoordinator.shared.toggleRecording()
             }),
+            item(L10n.string("Download Video")) { [weak self] in
+                self?.openVideoDownloader()
+            },
         ])
 
         let hasPage: () -> Bool = { [weak self] in self?.controller?.model.selectedTab?.hasWebContent == true }
@@ -286,6 +289,17 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         if controller == nil { windows?.showWindow() }
         controller?.dismissAddress()
         controller?.model.openNativePage(.library(section))
+    }
+
+    private func openVideoDownloader() {
+        VideoDownloadManager.shared.prepareFromActiveTab(controller?.model.selectedTab)
+        if windows?.activeController?.model.isPrivate == true {
+            VideoDownloadManager.shared.openInRegularWindow?()
+            return
+        }
+        if controller == nil { windows?.showWindow() }
+        controller?.dismissAddress()
+        controller?.model.openNativePage(.videoDownloader)
     }
 
     @objc private func runMenuItem(_ sender: NSMenuItem) {

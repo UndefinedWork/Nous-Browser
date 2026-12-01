@@ -191,7 +191,7 @@ final class LibraryStore {
             ?? existing(.screenshot, file)
         case .recording(let file): captures.first { $0.kind == .recording && $0.url.lastPathComponent == file }
             ?? existing(.recording, file)
-        case .library: nil
+        case .library, .videoDownloader: nil
         }
     }
 

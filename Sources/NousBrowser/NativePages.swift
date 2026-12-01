@@ -36,11 +36,12 @@ nonisolated enum LibrarySection: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Pages Nous draws itself inside a tab: `nous://library`, `nous://screenshot/<file>`.
+/// Pages Nous draws itself inside a tab: `nous://library`, `nous://screenshot/<file>`, `nous://video-downloader`.
 nonisolated enum NativePage: Equatable, Hashable, Sendable {
     case library(LibrarySection)
     case screenshot(String)
     case recording(String)
+    case videoDownloader
 
     static let scheme = "nous"
 
@@ -51,6 +52,7 @@ nonisolated enum NativePage: Equatable, Hashable, Sendable {
         case "library": self = .library(item.flatMap(LibrarySection.init(rawValue:)) ?? .all)
         case "screenshot": guard let item, !item.isEmpty else { return nil }; self = .screenshot(item)
         case "recording": guard let item, !item.isEmpty else { return nil }; self = .recording(item)
+        case "video-downloader": self = .videoDownloader
         default: return nil
         }
     }
@@ -68,6 +70,9 @@ nonisolated enum NativePage: Equatable, Hashable, Sendable {
         case .recording(let file):
             components.host = "recording"
             components.path = "/" + file
+        case .videoDownloader:
+            components.host = "video-downloader"
+            components.path = ""
         }
         return components.url!
     }
@@ -77,6 +82,7 @@ nonisolated enum NativePage: Equatable, Hashable, Sendable {
         case .library: L10n.string("Library")
         case .screenshot(let file): (file as NSString).deletingPathExtension
         case .recording(let file): (file as NSString).deletingPathExtension
+        case .videoDownloader: L10n.string("Video Downloader")
         }
     }
 
@@ -85,6 +91,7 @@ nonisolated enum NativePage: Equatable, Hashable, Sendable {
         case .library: "books.vertical"
         case .screenshot: "camera.viewfinder"
         case .recording: "record.circle"
+        case .videoDownloader: "arrow.down.square"
         }
     }
 
@@ -109,6 +116,8 @@ struct NativePageView: View {
             } else {
                 CaptureUnavailableView(name: page.title(fallback: ""))
             }
+        case .videoDownloader:
+            VideoDownloaderView(controller: controller)
         }
     }
 }

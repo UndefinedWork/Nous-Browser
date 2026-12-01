@@ -374,6 +374,23 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
             if let controller = self?.windowManager.activeController { controller.showToast(message) }
             else { let alert = NSAlert(); alert.messageText = message; alert.runModal() }
         }
+        VideoDownloadManager.shared.openInRegularWindow = { [weak self] in
+            guard let self else { return }
+            let visible = self.windowManager.visibleContext
+            guard let context = visible.flatMap({ $0.controller.model.isPrivate ? nil : $0 })
+                ?? self.windowManager.activeRegularContext
+                ?? self.windowManager.newWindow() else { return }
+            context.controller.dismissAddress()
+            context.controller.model.openNativePage(.videoDownloader)
+            self.windowManager.activate(context)
+        }
+        VideoDownloadManager.shared.openURLInNewTab = { [weak self] url in
+            guard let self else { return }
+            guard let context = self.windowManager.activeRegularContext ?? self.windowManager.newWindow() else { return }
+            context.controller.dismissAddress()
+            context.controller.model.newTab(url: url)
+            self.windowManager.activate(context)
+        }
         #if NOUS_CHROMIUM_PREVIEW
         ChromiumSmokeCheck.run(windowManager: windowManager)
         #endif
@@ -412,6 +429,7 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 ChromiumDownloadCoordinator.shared.shutdown()
+                VideoDownloadManager.shared.shutdown()
                 self.automation.stop()
                 NBChromiumRuntime.completeApplicationTermination()
             }
@@ -439,6 +457,7 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         EyeDropperCoordinator.shared.cancelIfActive()
         automation.stop()
         ChromiumDownloadCoordinator.shared.shutdown()
+        VideoDownloadManager.shared.shutdown()
     }
 
     private var settingsWindow: SettingsWindowController?

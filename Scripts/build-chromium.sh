@@ -57,6 +57,20 @@ cp Resources/ThirdPartyNotices.txt "$CONTENTS/Resources/ThirdPartyNotices.txt"
 for LOCALIZATION_DIR in "$PROJECT_DIR"/Resources/Localization/*.lproj(N/); do
     cp -R "$LOCALIZATION_DIR" "$CONTENTS/Resources/"
 done
+
+# Bundle SHA-256 verified standalone Video Downloader tool archives (yt-dlp_macos,
+# Deno, static FFmpeg & FFprobe) inside Resources/MediaTools/ for instant offline
+# auto-extraction on first run while keeping HFS+ DMG & strict codesign 100% clean.
+MEDIA_TOOLS_ARCHIVES="${NOUS_MEDIA_TOOLS_DIR:-$PROJECT_DIR/.build/media-tools}/archives"
+if [[ "${NOUS_SKIP_MEDIA_TOOLS:-0}" != 1 ]]; then
+    zsh "$PROJECT_DIR/Scripts/fetch-media-tools.sh"
+    if [[ -d "$MEDIA_TOOLS_ARCHIVES" ]]; then
+        mkdir -p "$CONTENTS/Resources/MediaTools"
+        for ASSET in yt-dlp_macos.zip yt-dlp.version deno.zip ffmpeg.zip ffprobe.zip; do
+            [[ -f "$MEDIA_TOOLS_ARCHIVES/$ASSET" ]] && cp "$MEDIA_TOOLS_ARCHIVES/$ASSET" "$CONTENTS/Resources/MediaTools/$ASSET"
+        done
+    fi
+fi
 mkdir -p "$STAGING_DIR/icon"
 xcrun swift Scripts/make-icon.swift "$STAGING_DIR/icon"
 iconutil -c icns "$STAGING_DIR/icon/AppIcon.iconset" -o "$CONTENTS/Resources/AppIcon.icns"
@@ -185,5 +199,6 @@ codesign --verify --deep --strict "$STAGED_APP"
 # Replace only the ignored build output; never the installed app or its data.
 rm -rf "$APP_DIR"
 mv "$STAGED_APP" "$APP_DIR"
+/usr/bin/xattr -cr "$APP_DIR" 2>/dev/null || true
 print "Built Nous Browser (NousCore $VERSIONED): $APP_DIR"
 du -sh "$APP_DIR"
