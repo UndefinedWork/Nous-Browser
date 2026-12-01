@@ -18,7 +18,7 @@ A lightweight, native macOS browser crafted with Swift 6, SwiftUI, AppKit, Liqui
 
 **Nous Browser** combines macOS 26's native **Liquid Glass** interface with a full **Chromium (`156.0.8078.80`)** engine compiled directly into `NousCore.framework` (`//chrome` + `//nous`, with no CEF layer). Beyond clean, distraction-free browsing with Spaces, Groups, and an adaptive sidebar, it ships with a turnkey **Built-in Video Downloader** (X / Twitter, YouTube, Bilibili, TikTok, Instagram, HLS, and 1,000+ sites), an on-device **Screenshot & Screen Recording Studio** (with local Vision OCR, Spotlight highlight, and Apple Translation image overlays), a native **Liquid Glass Picture-in-Picture player** and **Webpage EyeDropper**, a unified iCloud-synced **Library** with privacy-first **Browsing Insights**, **Chrome Extensions**, and a built-in **MCP server** for local AI agents.
 
-> Current source version: **1.4.26 (Build 82)** · Requires **macOS 26.0+** on **Apple Silicon (`arm64`)**.
+> Current source version: **1.4.27 (Build 83)** · Requires **macOS 26.0+** on **Apple Silicon (`arm64`)**.
 
 ## Table of Contents
 

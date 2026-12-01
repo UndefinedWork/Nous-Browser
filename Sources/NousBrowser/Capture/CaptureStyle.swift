@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreImage
 import SwiftUI
 
@@ -187,6 +188,92 @@ struct InspectorSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).textCase(.uppercase)
             content
+        }
+    }
+}
+
+/// Pure key-event filter for Delete / Forward Delete shortcuts in capture editors.
+nonisolated enum CaptureKeyDownFilter {
+    static func isDeleteKey(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard keyCode == UInt16(kVK_Delete) || keyCode == UInt16(kVK_ForwardDelete) else { return false }
+        return modifiers.intersection([.command, .control, .option]).isEmpty
+    }
+
+    static func shouldHandleDelete(
+        keyCode: UInt16,
+        modifiers: NSEvent.ModifierFlags,
+        isEditingText: Bool,
+        hasAttachedSheet: Bool
+    ) -> Bool {
+        guard !isEditingText, !hasAttachedSheet else { return false }
+        return isDeleteKey(keyCode: keyCode, modifiers: modifiers)
+    }
+}
+
+/// Window-scoped local keyDown monitor so Delete / Forward Delete works reliably
+/// on selected annotations and timeline zoom segments even after clicking toolbar
+/// buttons, inspector sliders, AVPlayerView, or canvas gestures (which move AppKit
+/// firstResponder away from SwiftUI's `.focusable()` container).
+struct CaptureDeleteKeyMonitor: NSViewRepresentable {
+    let onDelete: @MainActor () -> Bool
+
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.onDelete = onDelete
+        return view
+    }
+
+    func updateNSView(_ nsView: MonitorView, context: Context) {
+        nsView.onDelete = onDelete
+    }
+
+    static func dismantleNSView(_ nsView: MonitorView, coordinator: ()) {
+        nsView.teardown()
+    }
+
+    @MainActor
+    final class MonitorView: NSView {
+        var onDelete: (@MainActor () -> Bool)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil {
+                installIfNeeded()
+            } else {
+                teardown()
+            }
+        }
+
+        private func installIfNeeded() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window,
+                      event.window === window,
+                      window.isKeyWindow else {
+                    return event
+                }
+                let isEditingText = window.firstResponder is NSText
+                let hasSheet = window.attachedSheet != nil
+                guard CaptureKeyDownFilter.shouldHandleDelete(
+                    keyCode: event.keyCode,
+                    modifiers: event.modifierFlags,
+                    isEditingText: isEditingText,
+                    hasAttachedSheet: hasSheet
+                ) else {
+                    return event
+                }
+                return (self.onDelete?() == true) ? nil : event
+            }
+        }
+
+        func teardown() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
         }
     }
 }

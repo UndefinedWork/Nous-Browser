@@ -23,7 +23,7 @@ final class RecordingEditorModel {
     private(set) var isReady = false
     private(set) var exportProgress: Double?
     var selectedZoomID: UUID?
-    var showsInspector = (NSApp.keyWindow?.frame.width ?? 1200) >= 1000
+    var showsInspector = (NSApp?.keyWindow?.frame.width ?? 1200) >= 1000
     var toast: String?
     /// AVPlayer drops a composition whose instructions run past the asset, so use its exact duration.
     @ObservationIgnored private var assetDuration = CMTime.zero
@@ -348,10 +348,18 @@ private struct RecordingEditor: View {
             }
             .animation(reduceMotion ? nil : BrowserMotion.spring, value: model.showsInspector)
         }
+        .background {
+            CaptureDeleteKeyMonitor {
+                guard model.selectedZoomID != nil else { return false }
+                model.deleteSelectedZoom()
+                return true
+            }
+        }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onAppear { focused = true }
+        .onChange(of: model.selectedZoomID) { _, id in if id != nil { focused = true } }
         .onKeyPress(phases: .down) { press in
             let command = press.modifiers.contains(.command)
             switch press.key {

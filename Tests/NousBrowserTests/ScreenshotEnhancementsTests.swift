@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import CoreText
 import Foundation
@@ -376,5 +377,97 @@ struct ScreenshotEnhancementsTests {
         #expect(ok)
         let offset = (y * w + x) * 4
         return (bytes[offset], bytes[offset + 1], bytes[offset + 2])
+    }
+
+    // MARK: - Delete Key Filtering & Editor Deletion
+
+    @Test("CaptureKeyDownFilter accepts Delete and Forward Delete only when not editing text or in a sheet")
+    func deleteKeyFilterBehavior() {
+        #expect(CaptureKeyDownFilter.shouldHandleDelete(
+            keyCode: UInt16(kVK_Delete), modifiers: [], isEditingText: false, hasAttachedSheet: false
+        ) == true)
+        #expect(CaptureKeyDownFilter.shouldHandleDelete(
+            keyCode: UInt16(kVK_ForwardDelete), modifiers: [], isEditingText: false, hasAttachedSheet: false
+        ) == true)
+        #expect(CaptureKeyDownFilter.shouldHandleDelete(
+            keyCode: UInt16(kVK_Delete), modifiers: [.shift], isEditingText: false, hasAttachedSheet: false
+        ) == true)
+
+        // Never intercept while typing in Address Bar, Find Bar, or inline Text annotation.
+        #expect(CaptureKeyDownFilter.shouldHandleDelete(
+            keyCode: UInt16(kVK_Delete), modifiers: [], isEditingText: true, hasAttachedSheet: false
+        ) == false)
+        // Never intercept when a sheet/dialog is open.
+        #expect(CaptureKeyDownFilter.shouldHandleDelete(
+            keyCode: UInt16(kVK_Delete), modifiers: [], isEditingText: false, hasAttachedSheet: true
+        ) == false)
+        // Never intercept Command/Option/Control+Delete shortcuts.
+        #expect(CaptureKeyDownFilter.shouldHandleDelete(
+            keyCode: UInt16(kVK_Delete), modifiers: [.command], isEditingText: false, hasAttachedSheet: false
+        ) == false)
+        #expect(CaptureKeyDownFilter.shouldHandleDelete(
+            keyCode: UInt16(kVK_Delete), modifiers: [.option], isEditingText: false, hasAttachedSheet: false
+        ) == false)
+        // Non-delete keys must pass through.
+        #expect(CaptureKeyDownFilter.shouldHandleDelete(
+            keyCode: UInt16(kVK_ANSI_A), modifiers: [], isEditingText: false, hasAttachedSheet: false
+        ) == false)
+    }
+
+    @Test("ScreenshotEditorModel deletes selected annotation and supports Undo")
+    @MainActor
+    func screenshotEditorDeletesSelectedAnnotation() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nous-delete-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let imgURL = dir.appendingPathComponent("sample.png")
+        let img = try makeSolidImage(width: 200, height: 120, r: 1, g: 1, b: 1)
+        let png = try #require(NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]))
+        try png.write(to: imgURL)
+
+        let capture = LibraryCapture(kind: .screenshot, url: imgURL, created: Date(), size: Int64(png.count), isPlaceholder: false)
+        let model = try #require(ScreenshotEditorModel(capture: capture))
+
+        let arrow = ScreenshotAnnotation(kind: .arrow, points: [CGPoint(x: 10, y: 10), CGPoint(x: 80, y: 60)], color: RGBA(hex: 0xFF3B30), width: 4)
+        let spot = ScreenshotAnnotation(kind: .spotlight, points: [CGPoint(x: 20, y: 20), CGPoint(x: 120, y: 90)], color: RGBA(hex: 0xFFFFFF), width: 3, dimming: 0.55)
+        model.change { $0.annotations = [arrow, spot] }
+        model.tool = .select
+        model.selectedID = spot.id
+
+        model.deleteSelection()
+        #expect(model.selectedID == nil)
+        #expect(model.document.annotations.map(\.id) == [arrow.id])
+
+        model.undo()
+        #expect(model.document.annotations.map(\.id) == [arrow.id, spot.id])
+    }
+
+    @Test("RecordingEditorModel deletes selected timeline zoom segment and supports Undo")
+    @MainActor
+    func recordingEditorDeletesSelectedZoom() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nous-rec-delete-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let dummyURL = dir.appendingPathComponent("clip.mp4")
+        try Data().write(to: dummyURL)
+        let capture = LibraryCapture(kind: .recording, url: dummyURL, created: Date(), size: 0, isPlaceholder: false)
+        let model = RecordingEditorModel(capture: capture)
+        defer { model.teardown() }
+
+        let z1 = ZoomSegment(start: 1, end: 3, scale: 2.0)
+        let z2 = ZoomSegment(start: 5, end: 7, scale: 1.8)
+        model.change { $0.zooms = [z1, z2] }
+        model.selectedZoomID = z1.id
+
+        model.deleteSelectedZoom()
+        #expect(model.selectedZoomID == nil)
+        #expect(model.document.zooms.map(\.id) == [z2.id])
+
+        model.undo()
+        #expect(model.document.zooms.map(\.id) == [z1.id, z2.id])
     }
 }

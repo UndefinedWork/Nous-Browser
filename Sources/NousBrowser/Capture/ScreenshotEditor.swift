@@ -1295,11 +1295,20 @@ private struct ScreenshotEditor: View {
             model.isPeekingOriginal = new.contains(.option)
         }
         // Keys go to the focused editor only, never to the address field or a page.
+        .background {
+            CaptureDeleteKeyMonitor {
+                guard model.editingTextID == nil, model.tool == .select, model.selectedID != nil else { return false }
+                model.deleteSelection()
+                return true
+            }
+        }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onAppear { focused = true }
         .onChange(of: model.editingTextID) { _, id in if id == nil { focused = true } }
+        .onChange(of: model.selectedID) { _, id in if id != nil { focused = true } }
+        .onChange(of: model.tool) { _, tool in if tool != .select { model.selectedID = nil } }
         .onKeyPress(phases: .down) { press in handle(press) }
     }
 
