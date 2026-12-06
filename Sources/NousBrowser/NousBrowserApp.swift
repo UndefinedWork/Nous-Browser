@@ -161,6 +161,7 @@ final class BrowserController {
     @ObservationIgnored var onNewPrivateWindow: (() -> Void)?
     @ObservationIgnored var privateWindowAvailability: (() -> Bool)?
     @ObservationIgnored var onCloseWindow: (() -> Void)?
+    @ObservationIgnored var onEnterNousOS: (() -> Void)?
     @ObservationIgnored var onMoveTabToNewWindow: ((UUID, NSPoint) -> Bool)?
     @ObservationIgnored var onMoveTabToWindow: ((UUID, BrowserController, Int) -> Bool)?
     @ObservationIgnored var tabDragCoordinator: BrowserTabDragCoordinator?
@@ -232,6 +233,7 @@ final class BrowserController {
     func newPrivateWindow() { onNewPrivateWindow?() }
     var canOpenPrivateWindows: Bool { privateWindowAvailability?() == true }
     func closeWindow() { onCloseWindow?() }
+    func enterNousOS() { onEnterNousOS?() }
 
     func moveTabToNewWindow(_ id: UUID, at point: NSPoint) -> Bool {
         onMoveTabToNewWindow?(id, point) ?? false
@@ -266,6 +268,7 @@ final class BrowserController {
         onNewPrivateWindow = nil
         privateWindowAvailability = nil
         onCloseWindow = nil
+        onEnterNousOS = nil
         onMoveTabToNewWindow = nil
         onMoveTabToWindow = nil
         tabDragCoordinator?.unregister(self)
@@ -341,6 +344,9 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         PictureInPicturePlayer.shared.revealPage = { [weak self] view in
             self?.windowManager.revealPage(view)
         }
+        windowManager.onWillEnterNousOS = { [weak self] in
+            self?.settingsWindow?.window?.orderOut(nil)
+        }
         windowManager.appearance.apply()
         windowManager.restoreWindows()
         NBChromiumRuntime.setTerminationHandler { [weak self] in
@@ -350,16 +356,35 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         }
         LibraryStore.shared.start(history: windowManager.history)
         CaptureShortcuts.shared.perform = { [weak self] action in
+            guard let self else { return }
+            if let nousOS = self.windowManager.nousOSController, nousOS.isActive {
+                switch action {
+                case .screenshot:
+                    CaptureCoordinator.shared.takeScreenshot(from: nousOS.focusedTab)
+                case .recording:
+                    CaptureCoordinator.shared.toggleRecording()
+                case .capturePage:
+                    CaptureCoordinator.shared.capturePage(nousOS.focusedTab)
+                }
+                return
+            }
             switch action {
             case .screenshot:
-                CaptureCoordinator.shared.takeScreenshot(from: self?.windowManager.visibleContext?.controller.model.selectedTab)
+                CaptureCoordinator.shared.takeScreenshot(from: self.windowManager.visibleContext?.controller.model.selectedTab)
             case .recording: CaptureCoordinator.shared.toggleRecording()
-            case .capturePage: CaptureCoordinator.shared.capturePage(self?.windowManager.activeContext?.controller.model.selectedTab)
+            case .capturePage:
+                CaptureCoordinator.shared.capturePage(self.windowManager.activeContext?.controller.model.selectedTab)
             }
         }
         CaptureShortcuts.shared.register()
         CaptureCoordinator.shared.openPage = { [weak self] page, source in
             guard let self else { return }
+            if let nousOS = self.windowManager.nousOSController, nousOS.isActive {
+                nousOS.store.dismissOverlay()
+                _ = nousOS.store.openNativePage(page)
+                nousOS.bringToFront()
+                return
+            }
             let sourceContext = source.flatMap { source in
                 self.windowManager.regularWindows.first { $0.controller.model.tab(source.id) === source }
             }
@@ -371,11 +396,19 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
             self.windowManager.activate(context)
         }
         CaptureCoordinator.shared.report = { [weak self] message in
-            if let controller = self?.windowManager.activeController { controller.showToast(message) }
+            if let nousOS = self?.windowManager.nousOSController, nousOS.isActive {
+                nousOS.store.showToast(message)
+            } else if let controller = self?.windowManager.activeController { controller.showToast(message) }
             else { let alert = NSAlert(); alert.messageText = message; alert.runModal() }
         }
         VideoDownloadManager.shared.openInRegularWindow = { [weak self] in
             guard let self else { return }
+            if let nousOS = self.windowManager.nousOSController, nousOS.isActive {
+                nousOS.store.dismissOverlay()
+                _ = nousOS.store.openNativePage(.videoDownloader)
+                nousOS.bringToFront()
+                return
+            }
             let visible = self.windowManager.visibleContext
             guard let context = visible.flatMap({ $0.controller.model.isPrivate ? nil : $0 })
                 ?? self.windowManager.activeRegularContext
@@ -386,6 +419,11 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         }
         VideoDownloadManager.shared.openURLInNewTab = { [weak self] url in
             guard let self else { return }
+            if let nousOS = self.windowManager.nousOSController, nousOS.isActive {
+                nousOS.openExternalURLs([url])
+                nousOS.bringToFront()
+                return
+            }
             guard let context = self.windowManager.activeRegularContext ?? self.windowManager.newWindow() else { return }
             context.controller.dismissAddress()
             context.controller.model.newTab(url: url)
@@ -449,11 +487,13 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        windowManager.shutdownNousOSForTermination()
         chromiumWillShutDown()
     }
 
     /// Chromium's main loop ended (Chromium, not AppKit, ends the process).
     func chromiumWillShutDown() {
+        windowManager.shutdownNousOSForTermination()
         EyeDropperCoordinator.shared.cancelIfActive()
         automation.stop()
         ChromiumDownloadCoordinator.shared.shutdown()
@@ -463,6 +503,10 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindowController?
 
     @objc func showSettings(_ sender: Any?) {
+        if let nousOS = windowManager.nousOSController, nousOS.isActive {
+            nousOS.toggleSettings()
+            return
+        }
         if settingsWindow == nil {
             settingsWindow = SettingsWindowController(panes: BrowserSettingsPanes.make(
                 preferences: windowManager.preferences, appearance: windowManager.appearance,

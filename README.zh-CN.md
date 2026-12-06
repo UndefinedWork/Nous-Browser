@@ -18,7 +18,7 @@
 
 **Nous Browser** 将 macOS 26 原生 **Liquid Glass** 界面与完整的 **Chromium（`156.0.8078.80`）** 内核结合在一起，通过自研嵌入层 `//nous` 与 Chromium `//chrome` 层直接编译成 `NousCore.framework` 嵌入主程序（不再经过 CEF）。除空间、标签分组和三态自适应侧边栏外，还内置开箱即用的**视频下载器**（支持 X / Twitter、YouTube、Bilibili、TikTok、Instagram、HLS 等上千个网站）、全套基于 macOS 本地能力的**截图与录屏工作台**（支持本地 Vision OCR 文字识别复制、聚光高亮与 Apple Translation 翻译注释图）、原生 **Liquid Glass 画中画播放器**与**网页取色器**、支持 iCloud 同步的统一**资料库**与本机隐私**浏览洞察**、**Chrome 扩展**以及内置 **MCP 服务器**供本机 AI Agent 调用。
 
-> 当前源码版本：**1.4.27（Build 83）** · 系统要求：**macOS 26.0+**，**Apple Silicon（`arm64`）**。
+> 当前源码版本：**1.4.28（Build 84）** · 系统要求：**macOS 26.0+**，**Apple Silicon（`arm64`）**。
 
 ## 目录
 

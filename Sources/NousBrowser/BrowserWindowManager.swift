@@ -18,6 +18,11 @@ final class BrowserWindowManager {
     private(set) var windows: [BrowserWindowContext] = []
     private(set) var activeWindowID: UUID?
     private(set) var keyWindowID: UUID?
+    private(set) var nousOSController: NousOSDesktopController?
+    var isNousOSActive: Bool { nousOSController?.isActive == true }
+    @ObservationIgnored var onWillEnterNousOS: (() -> Void)?
+    @ObservationIgnored private var hiddenWindowIDsForNousOS: [UUID] = []
+    @ObservationIgnored private var previousActiveWindowIDBeforeNousOS: UUID?
     @ObservationIgnored private var lastActiveRegularWindowID: UUID?
 
     @ObservationIgnored private let workspace: BrowserWorkspaceStore
@@ -103,6 +108,10 @@ final class BrowserWindowManager {
     @discardableResult
     func newWindow() -> BrowserWindowContext? {
         guard !isTerminating else { return nil }
+        if let nousOS = nousOSController, nousOS.isActive {
+            nousOS.openNewWindowOrSpotlight()
+            return nil
+        }
         if regularWindows.isEmpty, let session = reopenableSession {
             reopenableSession = nil
             let context = makeWindow(session: session, restoring: true)
@@ -120,7 +129,8 @@ final class BrowserWindowManager {
 
     @discardableResult
     func newPrivateWindow() -> BrowserWindowContext? {
-        openPrivateWindow()
+        guard !isNousOSActive else { return nil }
+        return openPrivateWindow()
     }
 
     private func openPrivateWindow(url: URL? = nil) -> BrowserWindowContext? {
@@ -245,6 +255,10 @@ final class BrowserWindowManager {
     /// an empty window and adding a second empty tab to it.
     func newTab() {
         guard !isTerminating else { return }
+        if let nousOS = nousOSController, nousOS.isActive {
+            nousOS.openNewWindowOrSpotlight()
+            return
+        }
         if let controller = activeController { controller.newTab() }
         else if reopenableSession != nil { newWindow()?.controller.newTab() }
         else { newWindow() }
@@ -253,6 +267,11 @@ final class BrowserWindowManager {
     /// Picture-in-Picture's "back to page": select the video's tab and bring
     /// its window forward.
     func revealPage(_ view: NSView) {
+        if let nousOS = nousOSController, nousOS.isActive, nousOS.revealPage(view) {
+            nousOS.bringToFront()
+            NSApp.activate()
+            return
+        }
         guard let context = windows.first(where: { context in
             context.controller.model.tabs.contains { $0.webView === view }
         }), let tab = context.controller.model.tabs.first(where: { $0.webView === view }) else { return }
@@ -263,14 +282,97 @@ final class BrowserWindowManager {
 
     func showWindow() {
         guard !isTerminating else { return }
+        if let nousOS = nousOSController, nousOS.isActive {
+            nousOS.bringToFront()
+            return
+        }
         if !didRestoreWindows { restoreWindows() }
         if let activeContext { activate(activeContext) }
         else { newWindow() }
     }
 
+    func enterNousOS(from sourceWindow: NSWindow? = nil) {
+        guard !isTerminating else { return }
+        if let existing = nousOSController, existing.isActive {
+            existing.bringToFront()
+            return
+        }
+        let originWindow = sourceWindow ?? activeWindow ?? NSApp.keyWindow
+        previousActiveWindowIDBeforeNousOS = activeWindowID
+        let orderedNSWindows = NSApp.orderedWindows
+        let visibleContexts = windows.filter { $0.window.isVisible && !$0.window.isMiniaturized }
+        hiddenWindowIDsForNousOS = visibleContexts.sorted { lhs, rhs in
+            let leftIndex = orderedNSWindows.firstIndex(of: lhs.window) ?? Int.max
+            let rightIndex = orderedNSWindows.firstIndex(of: rhs.window) ?? Int.max
+            return leftIndex > rightIndex
+        }.map(\.session.id)
+
+        passwordImporter.dismiss()
+        onWillEnterNousOS?()
+
+        let controller = NousOSDesktopController(appearance: appearance, preferences: preferences, history: history)
+        controller.onDidExit = { [weak self] in
+            self?.handleNousOSDidExit()
+        }
+        nousOSController = controller
+        controller.enter(from: originWindow)
+        guard controller.isActive else {
+            handleNousOSDidExit()
+            return
+        }
+        if showsWindows {
+            for context in visibleContexts {
+                context.window.orderOut(nil)
+            }
+            controller.bringToFront()
+        }
+    }
+
+    private func handleNousOSDidExit() {
+        nousOSController = nil
+        let restoreIDs = hiddenWindowIDsForNousOS
+        let previousActiveID = previousActiveWindowIDBeforeNousOS
+        hiddenWindowIDsForNousOS = []
+        previousActiveWindowIDBeforeNousOS = nil
+
+        guard !isTerminating, showsWindows else { return }
+        var restoredAny = false
+        for id in restoreIDs {
+            guard let context = windows.first(where: { $0.session.id == id }) else { continue }
+            if id != previousActiveID {
+                context.window.orderFront(nil)
+            }
+            restoredAny = true
+        }
+        if let previousActiveID,
+           let active = windows.first(where: { $0.session.id == previousActiveID }),
+           restoreIDs.contains(previousActiveID) || !active.window.isMiniaturized {
+            activate(active)
+            restoredAny = true
+        } else if let fallback = activeContext {
+            activate(fallback)
+            restoredAny = true
+        } else if !restoredAny {
+            showWindow()
+        }
+    }
+
+    func shutdownNousOSForTermination() {
+        let controller = nousOSController
+        nousOSController = nil
+        hiddenWindowIDsForNousOS = []
+        previousActiveWindowIDBeforeNousOS = nil
+        controller?.shutdownForTermination()
+    }
+
     func open(_ urls: [URL]) {
         let urls = urls.filter(BrowserModel.canOpenExternalURL)
         guard !urls.isEmpty, !isTerminating else { return }
+        if let nousOS = nousOSController, nousOS.isActive {
+            nousOS.openExternalURLs(urls)
+            nousOS.bringToFront()
+            return
+        }
         if !didRestoreWindows {
             if workspace.restoredWindows.contains(where: {
                 FileManager.default.fileExists(atPath: workspace.sessionURL(for: $0).path)
@@ -316,7 +418,7 @@ final class BrowserWindowManager {
     }
 
     func activate(_ context: BrowserWindowContext) {
-        guard windows.contains(where: { $0 === context }), !isTerminating else { return }
+        guard !isNousOSActive, windows.contains(where: { $0 === context }), !isTerminating else { return }
         setActiveWindow(context.session.id)
         if showsWindows {
             if context.window.isMiniaturized { context.window.deminiaturize(nil) }
@@ -332,6 +434,7 @@ final class BrowserWindowManager {
         // windows. Those close callbacks must not erase the restore manifest.
         saveWorkspace()
         isTerminating = true
+        shutdownNousOSForTermination()
         passwordImporter.dismiss()
         BrowserPopupWindow.closeAll()
         windows.forEach { $0.shutdown() }
@@ -397,6 +500,7 @@ final class BrowserWindowManager {
             }
             self.terminationTransaction = nil
             if accepted {
+                self.shutdownNousOSForTermination()
                 BrowserPopupWindow.closeAll()
                 for context in participants { context.closeAfterPreparedPages() }
                 do { try self.workspace.save(windows: restoredWindows, activeWindowID: restoredActiveID) }
@@ -471,6 +575,9 @@ final class BrowserWindowManager {
         controller.onNewPrivateWindow = { [weak self] in _ = self?.newPrivateWindow() }
         controller.privateWindowAvailability = { [weak self] in self?.canOpenPrivateWindows == true }
         controller.onCloseWindow = { [weak self] in self?.closeWindow(session.id) }
+        controller.onEnterNousOS = { [weak self, weak context] in
+            self?.enterNousOS(from: context?.window)
+        }
         // Closing the last tab is closing that tab: this window does not come back.
         model.onLastTabClosed = { [weak self, weak context] in
             context?.closesWithLastTab = true

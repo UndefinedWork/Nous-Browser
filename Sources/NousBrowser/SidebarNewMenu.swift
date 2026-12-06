@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The sidebar's “Add New” button (Pico 448:1297): one press opens a menu of
 /// everything you can create or start — tabs, groups, windows, spaces,
-/// screenshots and recordings — plus Settings.
+/// screenshots and recordings — plus Nous OS, Library and Settings.
 struct SidebarNewMenuButton: View {
     let controller: BrowserController
     let newGroup: () -> Void
@@ -64,10 +64,9 @@ final class SidebarNewMenu: NSObject {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let capture = CaptureCoordinator.shared
-        let privateWindow = item("New Private Window", "eye.slash", key: "N") { [controller] in
+        let privateWindow = item("New Private Window", "eye.slash", key: "N", modifiers: [.command, .shift]) { [controller] in
             controller.newPrivateWindow()
         }
-        privateWindow.keyEquivalentModifierMask = [.command, .shift]
         privateWindow.isEnabled = controller.canOpenPrivateWindows
         var items = [
             item("New Tab", "plus", key: "t") { [controller] in controller.newTab() },
@@ -94,10 +93,21 @@ final class SidebarNewMenu: NSObject {
                 }
             },
             .separator(),
-            item("Settings", "gearshape", key: ",") {
-                NSApp.sendAction(#selector(BrowserAppDelegate.showSettings(_:)), to: nil, from: nil)
+            item("Nous OS", "sparkles.rectangle.stack") { [controller] in
+                controller.dismissAddress()
+                controller.enterNousOS()
             },
+            .separator(),
         ]
+        if !controller.model.isPrivate {
+            items.append(item("Library", "rectangle.stack", key: "l", modifiers: [.command, .shift]) { [controller] in
+                controller.dismissAddress()
+                controller.model.openNativePage(.library(.all))
+            })
+        }
+        items.append(item("Settings", "gearshape", key: ",") {
+            NSApp.sendAction(#selector(BrowserAppDelegate.showSettings(_:)), to: nil, from: nil)
+        })
         menu.items = items
         return menu
     }
@@ -163,9 +173,10 @@ final class SidebarNewMenu: NSObject {
     }
 
     private func item(_ key: String, _ symbol: String, key equivalent: String = "",
+                      modifiers: NSEvent.ModifierFlags = .command,
                       run: @escaping () -> Void) -> NSMenuItem {
         let item = Item(title: L10n.string(key), action: #selector(run(_:)), keyEquivalent: equivalent)
-        item.keyEquivalentModifierMask = equivalent.isEmpty ? [] : .command
+        item.keyEquivalentModifierMask = equivalent.isEmpty ? [] : modifiers
         item.target = self
         Self.setIcon(item, Self.icon(symbol))
         item.run = run

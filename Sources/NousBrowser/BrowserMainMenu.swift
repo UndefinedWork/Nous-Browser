@@ -14,6 +14,12 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private weak var delegate: BrowserAppDelegate?
     private var windows: BrowserWindowManager? { delegate?.windowManager }
     private var controller: BrowserController? { windows?.keyController }
+    private var nousOS: NousOSDesktopController? {
+        guard let controller = windows?.nousOSController, controller.isActive else { return nil }
+        return controller
+    }
+    private var isNousOSActive: Bool { nousOS != nil }
+    private var activeTab: BrowserTab? { nousOS?.focusedTab ?? controller?.model.selectedTab }
     private var sidebarAnimation: Animation? {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : BrowserMotion.spring
     }
@@ -25,10 +31,28 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         var captureAction: CaptureShortcuts.Action?
     }
 
+    private var captureItems: [NSMenuItem] = []
+
     init(delegate: BrowserAppDelegate) {
         self.delegate = delegate
         super.init()
         build()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(captureShortcutsDidChange(_:)),
+            name: CaptureShortcuts.didChange,
+            object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func captureShortcutsDidChange(_ notification: Notification) {
+        for menuItem in captureItems {
+            applyCaptureShortcut(to: menuItem)
+        }
     }
 
     // MARK: Building
@@ -48,6 +72,7 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
     /// Capture items show the shortcut chosen in Settings.
     private func capture(_ action: CaptureShortcuts.Action, _ menuItem: NSMenuItem) -> NSMenuItem {
         (menuItem as? Item)?.captureAction = action
+        captureItems.append(menuItem)
         applyCaptureShortcut(to: menuItem)
         return menuItem
     }
@@ -104,30 +129,57 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         ]
         submenu(appName, app)
 
-        let hasPageNow: () -> Bool = { [weak self] in self?.controller?.model.selectedTab?.hasWebContent == true }
+        let hasPageNow: () -> Bool = { [weak self] in self?.activeTab?.hasWebContent == true }
         let canOpenLibrary: () -> Bool = { [weak self] in
-            self?.windows?.activeController?.model.isPrivate != true
+            self?.isNousOSActive == false && self?.windows?.activeController?.model.isPrivate != true
         }
         submenu(L10n.string("File"), [
             item(L10n.string("New Tab"), "t") { [weak self] in
+                if let nousOS = self?.nousOS {
+                    nousOS.openNewWindowOrSpotlight()
+                    return
+                }
                 self?.windows?.newTab()
                 self?.windows?.showWindow()
             },
-            item(L10n.string("New Window"), "n") { [weak self] in self?.windows?.newWindow() },
+            item(L10n.string("New Window"), "n") { [weak self] in
+                if let nousOS = self?.nousOS {
+                    nousOS.openNewWindowOrSpotlight()
+                    return
+                }
+                self?.windows?.newWindow()
+            },
             item(L10n.string("New Private Window"), "N", [.command, .shift], enabled: { [weak self] in
-                self?.windows?.canOpenPrivateWindows == true
+                self?.isNousOSActive == false && self?.windows?.canOpenPrivateWindows == true
             }) { [weak self] in self?.windows?.newPrivateWindow() },
-            item(L10n.string("Open Address…"), "l", enabled: { [weak self] in self?.controller != nil }) { [weak self] in
-                self?.controller?.toggleAddress()
+            item(L10n.string("Open Address…"), "l", enabled: { [weak self] in
+                self?.isNousOSActive == true || self?.controller != nil
+            }) { [weak self] in
+                if let nousOS = self?.nousOS {
+                    nousOS.focusAddressBarOrSpotlight()
+                } else {
+                    self?.controller?.toggleAddress()
+                }
             },
             .separator(),
-            // ⌘W closes the tab while a browser window is key, else the window.
+            // ⌘W closes the focused floating window in Nous OS, the tab while a browser window is key, else the window.
             item(L10n.string("Close Tab"), "w",
-                 title: { [weak self] in L10n.string(self?.controller == nil ? "Close Window" : "Close Tab") }) { [weak self] in
-                if let controller = self?.controller { controller.closeTab() }
+                 enabled: { [weak self] in
+                     if let nousOS = self?.nousOS { return nousOS.store.focusedWindow != nil }
+                     return true
+                 },
+                 title: { [weak self] in
+                     if self?.isNousOSActive == true { return L10n.string("Close Window") }
+                     return L10n.string(self?.controller == nil ? "Close Window" : "Close Tab")
+                 }) { [weak self] in
+                if let nousOS = self?.nousOS { nousOS.closeFocusedWindow() }
+                else if let controller = self?.controller { controller.closeTab() }
                 else { NSApp.keyWindow?.performClose(nil) }
             },
-            item(L10n.string("Close Window"), "w", [.command, .shift]) { [weak self] in
+            item(L10n.string("Close Window"), "w", [.command, .shift], enabled: { [weak self] in
+                self?.isNousOSActive == false
+            }) { [weak self] in
+                guard self?.isNousOSActive == false else { return }
                 if self?.controller != nil { self?.windows?.closeActiveWindow() }
                 else { NSApp.keyWindow?.performClose(nil) }
             },
@@ -137,32 +189,34 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
             },
             .separator(),
             item(L10n.string("Print…"), "p", enabled: { [weak self] in
-                self?.controller?.model.selectedTab?.hasWebContent == true && NSApp.keyWindow?.attachedSheet == nil
-            }) { [weak self] in self?.controller?.model.selectedTab?.webView.printPage() },
+                self?.activeTab?.hasWebContent == true && NSApp.keyWindow?.attachedSheet == nil
+            }) { [weak self] in self?.activeTab?.webView.printPage() },
             .separator(),
             item(L10n.string("Library"), "l", [.command, .shift], enabled: canOpenLibrary) { [weak self] in self?.openLibrary(.all) },
             item(L10n.string("Downloads"), "j", [.command, .shift], enabled: canOpenLibrary) { [weak self] in self?.openLibrary(.downloads) },
             item(L10n.string("History"), "y", enabled: canOpenLibrary) { [weak self] in self?.openLibrary(.history) },
             item(L10n.string("Bookmarks"), "b", [.command, .option], enabled: canOpenLibrary) { [weak self] in self?.openLibrary(.bookmarks) },
             item(L10n.string("Add Bookmark"), "d",
-                 enabled: { [weak self] in self?.controller?.model.selectedTab?.hasWebContent == true },
+                 enabled: { [weak self] in self?.activeTab?.hasWebContent == true },
                  title: { [weak self] in
-                     L10n.string(LibraryStore.shared.isBookmarked(self?.controller?.model.selectedTab?.url) ? "Remove Bookmark" : "Add Bookmark")
+                     L10n.string(LibraryStore.shared.isBookmarked(self?.activeTab?.url) ? "Remove Bookmark" : "Add Bookmark")
                  }) { [weak self] in
-                self?.controller?.toggleBookmark()
+                self?.toggleBookmark()
             },
             .separator(),
             capture(.screenshot, item(L10n.string("Take Screenshot")) { [weak self] in
-                CaptureCoordinator.shared.takeScreenshot(from: self?.controller?.model.selectedTab)
+                CaptureCoordinator.shared.takeScreenshot(from: self?.activeTab)
             }),
             capture(.capturePage, item(L10n.string("Capture Page"), enabled: hasPageNow) { [weak self] in
-                CaptureCoordinator.shared.capturePage(self?.controller?.model.selectedTab)
+                CaptureCoordinator.shared.capturePage(self?.activeTab)
             }),
             capture(.recording, item(L10n.string("Record Screen"),
                  title: { L10n.string(CaptureCoordinator.shared.isRecording ? "Stop Recording" : "Record Screen") }) {
                 CaptureCoordinator.shared.toggleRecording()
             }),
-            item(L10n.string("Download Video")) { [weak self] in
+            item(L10n.string("Download Video"), enabled: { [weak self] in
+                self?.isNousOSActive == false
+            }) { [weak self] in
                 self?.openVideoDownloader()
             },
         ])
@@ -234,32 +288,58 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 self?.controller?.selectTab(number: 9)
             },
             .separator(),
-            item(L10n.string("Zoom In"), "=", enabled: hasPage) { [weak self] in self?.controller?.model.zoomIn() },
-            item(L10n.string("Zoom Out"), "-", enabled: hasPage) { [weak self] in self?.controller?.model.zoomOut() },
-            item(L10n.string("Actual Size"), "0", enabled: hasPage) { [weak self] in self?.controller?.model.resetZoom() },
+            item(L10n.string("Zoom In"), "=", enabled: hasPageNow) { [weak self] in
+                if let nousOS = self?.nousOS, let id = nousOS.store.focusedWindowID { nousOS.store.zoomIn(id) }
+                else { self?.controller?.model.zoomIn() }
+            },
+            item(L10n.string("Zoom Out"), "-", enabled: hasPageNow) { [weak self] in
+                if let nousOS = self?.nousOS, let id = nousOS.store.focusedWindowID { nousOS.store.zoomOut(id) }
+                else { self?.controller?.model.zoomOut() }
+            },
+            item(L10n.string("Actual Size"), "0", enabled: hasPageNow) { [weak self] in
+                if let nousOS = self?.nousOS, let id = nousOS.store.focusedWindowID { nousOS.store.resetZoom(id) }
+                else { self?.controller?.model.resetZoom() }
+            },
             .separator(),
-            system(L10n.string("Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+            item(L10n.string("Nous OS"), enabled: { [weak self] in
+                self?.isNousOSActive == false
+            }) { [weak self] in
+                self?.windows?.enterNousOS(from: self?.windows?.activeWindow)
+            },
+            item(L10n.string("Enter Full Screen"), "f", [.command, .control], enabled: { [weak self] in
+                self?.isNousOSActive == false && NSApp.keyWindow != nil
+            }) { [weak self] in
+                guard self?.isNousOSActive == false else { return }
+                NSApp.keyWindow?.toggleFullScreen(nil)
+            },
         ]
         submenu(L10n.string("View"), view)
 
         submenu(L10n.string("Navigate"), [
-            item(L10n.string("Back"), "[", enabled: { [weak self] in self?.controller?.model.selectedTab?.canGoBack == true }) {
-                [weak self] in self?.controller?.model.goBack()
+            item(L10n.string("Back"), "[", enabled: { [weak self] in self?.activeTab?.canGoBack == true }) { [weak self] in
+                if let nousOS = self?.nousOS, let id = nousOS.store.focusedWindowID { nousOS.store.goBack(id) }
+                else { self?.controller?.model.goBack() }
             },
-            item(L10n.string("Forward"), "]", enabled: { [weak self] in self?.controller?.model.selectedTab?.canGoForward == true }) {
-                [weak self] in self?.controller?.model.goForward()
+            item(L10n.string("Forward"), "]", enabled: { [weak self] in self?.activeTab?.canGoForward == true }) { [weak self] in
+                if let nousOS = self?.nousOS, let id = nousOS.store.focusedWindowID { nousOS.store.goForward(id) }
+                else { self?.controller?.model.goForward() }
             },
-            item(L10n.string("Reload"), "r", enabled: hasPage) { [weak self] in self?.controller?.model.reload() },
-            item(L10n.string("Reload Without Cache"), "r", [.command, .shift], enabled: hasPage) { [weak self] in
-                self?.controller?.model.reload(bypassingCache: true)
+            item(L10n.string("Reload"), "r", enabled: hasPageNow) { [weak self] in
+                if let nousOS = self?.nousOS, let id = nousOS.store.focusedWindowID { nousOS.store.reload(id) }
+                else { self?.controller?.model.reload() }
             },
-            item(L10n.string("Stop Loading"), enabled: { [weak self] in self?.controller?.model.selectedTab?.isLoading == true }) {
-                [weak self] in self?.controller?.model.stopLoading()
+            item(L10n.string("Reload Without Cache"), "r", [.command, .shift], enabled: hasPageNow) { [weak self] in
+                if let nousOS = self?.nousOS, let id = nousOS.store.focusedWindowID { nousOS.store.reload(id, bypassingCache: true) }
+                else { self?.controller?.model.reload(bypassingCache: true) }
+            },
+            item(L10n.string("Stop Loading"), enabled: { [weak self] in self?.activeTab?.isLoading == true }) { [weak self] in
+                if let nousOS = self?.nousOS, let id = nousOS.store.focusedWindowID { nousOS.store.stopLoading(id) }
+                else { self?.controller?.model.stopLoading() }
             },
             .separator(),
             item(L10n.string("Copy Current Link"), "c", [.command, .shift],
-                 enabled: { [weak self] in self?.controller?.model.selectedTab?.url != nil }) { [weak self] in
-                self?.controller?.copyURL()
+                 enabled: { [weak self] in self?.activeTab?.url != nil }) { [weak self] in
+                self?.copyCurrentLink()
             },
         ])
 
@@ -271,27 +351,46 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         ])
 
         submenu(L10n.string("Window"), [
-            system(L10n.string("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"),
-            system(L10n.string("Zoom"), #selector(NSWindow.performZoom(_:))),
+            item(L10n.string("Minimize"), "m", enabled: { [weak self] in
+                if let nousOS = self?.nousOS { return nousOS.store.focusedWindow != nil }
+                return NSApp.keyWindow?.styleMask.contains(.miniaturizable) == true
+            }) { [weak self] in
+                if let nousOS = self?.nousOS { nousOS.minimizeFocusedWindow() }
+                else { NSApp.keyWindow?.performMiniaturize(nil) }
+            },
+            item(L10n.string("Zoom"), enabled: { [weak self] in
+                self?.isNousOSActive == false && NSApp.keyWindow?.styleMask.contains(.resizable) == true
+            }) { [weak self] in
+                guard self?.isNousOSActive == false else { return }
+                NSApp.keyWindow?.performZoom(nil)
+            },
             .separator(),
-            system(L10n.string("Bring All to Front"), #selector(NSApplication.arrangeInFront(_:))),
+            item(L10n.string("Bring All to Front"), enabled: { [weak self] in
+                self?.isNousOSActive == false
+            }) { [weak self] in
+                guard self?.isNousOSActive == false else { return }
+                NSApp.arrangeInFront(nil)
+            },
         ], menu: windowsMenu)
 
         submenu(L10n.string("Help"), [
-            item(L10n.string("Keyboard Shortcuts")) { BrowserHelpWindow.show() },
+            item(L10n.string("Keyboard Shortcuts"), enabled: { [weak self] in
+                self?.isNousOSActive == false
+            }) { BrowserHelpWindow.show() },
         ], menu: helpMenu)
     }
 
     // MARK: Actions and validation
 
     private func openLibrary(_ section: LibrarySection) {
-        guard windows?.activeController?.model.isPrivate != true else { return }
+        guard !isNousOSActive, windows?.activeController?.model.isPrivate != true else { return }
         if controller == nil { windows?.showWindow() }
         controller?.dismissAddress()
         controller?.model.openNativePage(.library(section))
     }
 
     private func openVideoDownloader() {
+        guard !isNousOSActive else { return }
         VideoDownloadManager.shared.prepareFromActiveTab(controller?.model.selectedTab)
         if windows?.activeController?.model.isPrivate == true {
             VideoDownloadManager.shared.openInRegularWindow?()
@@ -300,6 +399,28 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         if controller == nil { windows?.showWindow() }
         controller?.dismissAddress()
         controller?.model.openNativePage(.videoDownloader)
+    }
+
+    private func toggleBookmark() {
+        if let nousOS {
+            guard let tab = nousOS.focusedTab, tab.hasWebContent, let url = tab.url else { return }
+            let added = LibraryStore.shared.toggleBookmark(url: url, title: tab.displayTitle)
+            nousOS.store.showToast(L10n.string(added ? "Bookmarked" : "Bookmark Removed"))
+            return
+        }
+        controller?.toggleBookmark()
+    }
+
+    private func copyCurrentLink() {
+        if let nousOS {
+            guard let url = nousOS.focusedTab?.url else { return }
+            NSPasteboard.general.clearContents()
+            if NSPasteboard.general.setString(url.absoluteString, forType: .string) {
+                nousOS.store.showToast(L10n.string("Link Copied"))
+            }
+            return
+        }
+        controller?.copyURL()
     }
 
     @objc private func runMenuItem(_ sender: NSMenuItem) {
