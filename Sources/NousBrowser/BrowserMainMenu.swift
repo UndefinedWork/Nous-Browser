@@ -204,6 +204,11 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 self?.toggleBookmark()
             },
             .separator(),
+            item(L10n.string("Design Studio"), enabled: { [weak self] in
+                self?.isNousOSActive == false
+            }) { [weak self] in
+                self?.openOpenPencil()
+            },
             capture(.screenshot, item(L10n.string("Take Screenshot")) { [weak self] in
                 CaptureCoordinator.shared.takeScreenshot(from: self?.activeTab)
             }),
@@ -387,6 +392,12 @@ final class BrowserMainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         if controller == nil { windows?.showWindow() }
         controller?.dismissAddress()
         controller?.model.openNativePage(.library(section))
+    }
+
+    private func openOpenPencil() {
+        guard !isNousOSActive else { return }
+        if controller == nil { windows?.showWindow() }
+        OpenPencilManager.shared.open(in: controller)
     }
 
     private func openVideoDownloader() {

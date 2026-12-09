@@ -38,43 +38,73 @@ struct SidebarNewMenuTests {
         }
     }
 
-    @Test("Regular window menu includes Library and Nous OS with icons, shortcuts, and clean placement")
-    func regularWindowIncludesLibraryAndNousOS() throws {
+    /// Splits a menu into groups separated by `.separator()` items.
+    private func groups(in menu: NSMenu) -> [[String]] {
+        var result: [[String]] = [[]]
+        for item in menu.items {
+            if item.isSeparatorItem {
+                result.append([])
+            } else {
+                result[result.count - 1].append(item.title)
+            }
+        }
+        return result
+    }
+
+    @Test("Regular window menu groups items in user-intuitive order including OpenPencil")
+    func regularWindowUsesLogicalFourGroupOrder() throws {
         let fixture = try makeFixture(isPrivate: false)
         defer { fixture.cleanUp() }
 
         let source = SidebarNewMenu(controller: fixture.controller, newGroup: {}, newSpace: {})
         let menu = source.makeMenu()
 
-        let downloadTitle = L10n.string("Download Video")
-        let nousOSTitle = L10n.string("Nous OS")
-        let libraryTitle = L10n.string("Library")
-        let settingsTitle = L10n.string("Settings")
+        let expectedGroups: [[String]] = [
+            [
+                L10n.string("New Tab"),
+                L10n.string("New Group"),
+                L10n.string("New Window"),
+                L10n.string("New Private Window")
+            ],
+            [
+                L10n.string("Spaces"),
+                L10n.string("Nous OS")
+            ],
+            [
+                L10n.string("Design Studio"),
+                L10n.string("Screenshot"),
+                L10n.string("Record Screen"),
+                L10n.string("Download Video")
+            ],
+            [
+                L10n.string("Library"),
+                L10n.string("Extensions"),
+                L10n.string("Settings")
+            ]
+        ]
 
-        let downloadIndex = try #require(menu.items.firstIndex { $0.title == downloadTitle })
-        let nousOSIndex = try #require(menu.items.firstIndex { $0.title == nousOSTitle })
-        let libraryIndex = try #require(menu.items.firstIndex { $0.title == libraryTitle })
-        let settingsIndex = try #require(menu.items.firstIndex { $0.title == settingsTitle })
+        #expect(groups(in: menu) == expectedGroups)
+        assertCleanSeparators(menu)
 
+        let designIndex = try #require(menu.items.firstIndex { $0.title == L10n.string("Design Studio") })
+        let designItem = menu.items[designIndex]
+        #expect(designItem.isEnabled)
+        #expect(designItem.image != nil)
+
+        let nousOSIndex = try #require(menu.items.firstIndex { $0.title == L10n.string("Nous OS") })
         let nousOSItem = menu.items[nousOSIndex]
         #expect(nousOSItem.isEnabled)
         #expect(nousOSItem.image != nil)
-        #expect(downloadIndex < nousOSIndex)
-        #expect(nousOSIndex < libraryIndex)
-        #expect(menu.items[nousOSIndex - 1].isSeparatorItem)
-        #expect(menu.items[nousOSIndex + 1].isSeparatorItem)
 
+        let libraryIndex = try #require(menu.items.firstIndex { $0.title == L10n.string("Library") })
         let libraryItem = menu.items[libraryIndex]
         #expect(libraryItem.isEnabled)
         #expect(libraryItem.image != nil)
         #expect(libraryItem.keyEquivalent == "l")
         #expect(libraryItem.keyEquivalentModifierMask == [.command, .shift])
-        #expect(libraryIndex < settingsIndex)
-        // Library sits right above Settings in the bottom section, separated from Nous OS above.
-        #expect(menu.items[libraryIndex - 1].isSeparatorItem)
-        #expect(settingsIndex == libraryIndex + 1)
 
-        assertCleanSeparators(menu)
+        let settingsIndex = try #require(menu.items.firstIndex { $0.title == L10n.string("Settings") })
+        #expect(settingsIndex == menu.items.count - 1)
     }
 
     @Test("Selecting Library from the '+' menu dismisses the address bar and opens nous://library")
@@ -148,8 +178,8 @@ struct SidebarNewMenuTests {
         #expect(enteredCount == 1)
     }
 
-    @Test("Private window menu omits Library while keeping Nous OS and clean separators")
-    func privateWindowOmitsLibraryAndKeepsNousOS() async throws {
+    @Test("Private window menu omits Library and Extensions while keeping OpenPencil, Nous OS, and clean separators")
+    func privateWindowOmitsLibraryAndExtensionsCleanly() async throws {
         let fixture = try makeFixture(isPrivate: true)
         defer { fixture.cleanUp() }
 
@@ -161,8 +191,9 @@ struct SidebarNewMenuTests {
 
         #expect(menu.items.first { $0.title == L10n.string("Library") } == nil)
         #expect(menu.items.first { $0.title == L10n.string("Extensions") } == nil)
+        #expect(menu.items.first { $0.title == L10n.string("Design Studio") } != nil)
         #expect(menu.items.first { $0.title == L10n.string("Download Video") } != nil)
-        #expect(menu.items.first { $0.title == L10n.string("Settings") } != nil)
+        #expect(menu.items.last?.title == L10n.string("Settings"))
 
         let nousOSIndex = try #require(menu.items.firstIndex { $0.title == L10n.string("Nous OS") })
         #expect(menu.items[nousOSIndex].isEnabled)

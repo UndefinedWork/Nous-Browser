@@ -830,3 +830,12 @@
 "Your imported static images and looping videos." = "你导入的静态图片与循环视频壁纸。";
 "4-Finger ↑" = "四指 ↑";
 "Switch Windows" = "切换窗口";
+"Design Studio" = "设计工作台";
+"Unable to Open Design Studio" = "无法打开设计工作台";
+"Built-in vector and UI design studio (.fig, .pen, .sketch)" = "内置矢量与界面设计工作台（支持 .fig / .pen / .sketch）";
+"Connect Claude, Codex, Antigravity, Gemini, or other trusted MCP agents on this Mac to control webpages and Design Studio canvases." = "连接此 Mac 上的 Claude、Codex、Antigravity、Gemini 或其他受信任的 MCP 助手，控制网页与设计工作台画布。";
+"Agents can read and interact with your open webpages and Design Studio canvases. Turn this off at any time to stop access." = "助手可读取并操作你打开的网页与设计工作台画布。你可以随时关闭此开关以停止访问。";
+"Design canvas connected" = "设计画布已连接";
+"Design Studio ready on demand" = "设计工作台按需就绪";
+"Add Nous Browser once to Claude, Codex, Antigravity, or Gemini. When an agent needs the browser or Design Studio, Nous opens by itself. Restart the agent app after adding." = "将 Nous Browser 添加到 Claude、Codex、Antigravity 或 Gemini 一次即可。助手需要访问浏览器或设计工作台时，Nous 会自动打开。添加后请重启对应助手应用。";
+"Copy Claude CLI Command" = "复制 Claude CLI 命令";

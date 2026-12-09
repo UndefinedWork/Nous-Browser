@@ -68,16 +68,28 @@ final class SidebarNewMenu: NSObject {
             controller.newPrivateWindow()
         }
         privateWindow.isEnabled = controller.canOpenPrivateWindows
-        var items = [
+
+        // Ordered by user mental model:
+        // 1. Create & browse (smallest scope -> largest scope)
+        // 2. Workspaces & desktop mode
+        // 3. Built-in creative & utility tools (Design Studio, capture, media)
+        // 4. Content, extensions & preferences (Settings anchored at the bottom)
+        var items: [NSMenuItem] = [
             item("New Tab", "plus", key: "t") { [controller] in controller.newTab() },
             item("New Group", "folder.badge.plus") { [newGroup] in newGroup() },
             item("New Window", "macwindow.badge.plus", key: "n") { [controller] in controller.newWindow() },
             privateWindow,
-            spacesItem(),
-        ]
-        if !controller.model.isPrivate { items.append(extensionsItem()) }
-        items += [
             .separator(),
+            spacesItem(),
+            item("Nous OS", "sparkles.rectangle.stack") { [controller] in
+                controller.dismissAddress()
+                controller.enterNousOS()
+            },
+            .separator(),
+            item("Design Studio", "square.on.circle") { [controller] in
+                controller.dismissAddress()
+                OpenPencilManager.shared.open(in: controller)
+            },
             captureItem(.screenshot, "Screenshot", "camera.viewfinder") { [controller] in
                 capture.takeScreenshot(from: controller.model.selectedTab)
             },
@@ -93,17 +105,13 @@ final class SidebarNewMenu: NSObject {
                 }
             },
             .separator(),
-            item("Nous OS", "sparkles.rectangle.stack") { [controller] in
-                controller.dismissAddress()
-                controller.enterNousOS()
-            },
-            .separator(),
         ]
         if !controller.model.isPrivate {
             items.append(item("Library", "rectangle.stack", key: "l", modifiers: [.command, .shift]) { [controller] in
                 controller.dismissAddress()
                 controller.model.openNativePage(.library(.all))
             })
+            items.append(extensionsItem())
         }
         items.append(item("Settings", "gearshape", key: ",") {
             NSApp.sendAction(#selector(BrowserAppDelegate.showSettings(_:)), to: nil, from: nil)

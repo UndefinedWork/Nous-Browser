@@ -1169,6 +1169,7 @@ final class BrowserModel {
             return components.url
         }
         if let url = URL(string: text), let page = NativePage(url: url) { return page.url }
+        if let url = URL(string: text), OpenPencilManager.isOpenPencilAlias(url) { return OpenPencilManager.canonicalURL }
         if let url = BrowserAddressInput.websiteURL(for: text) { return url }
         let lower = text.lowercased()
         if text.contains("://") || lower.hasPrefix("javascript:") || lower.hasPrefix("data:") || lower.hasPrefix("file:") {

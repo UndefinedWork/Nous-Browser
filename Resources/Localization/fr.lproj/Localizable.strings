@@ -829,3 +829,12 @@
 "Your imported static images and looping videos." = "Vos images fixes et vidéos en boucle importées.";
 "4-Finger ↑" = "4 doigts ↑";
 "Switch Windows" = "Changer de fenêtre";
+"Design Studio" = "Studio de design";
+"Unable to Open Design Studio" = "Impossible d’ouvrir le Studio de design";
+"Built-in vector and UI design studio (.fig, .pen, .sketch)" = "Studio de design vectoriel et UI intégré (.fig, .pen, .sketch)";
+"Connect Claude, Codex, Antigravity, Gemini, or other trusted MCP agents on this Mac to control webpages and Design Studio canvases." = "Connectez Claude, Codex, Antigravity, Gemini ou d’autres agents MCP de confiance sur ce Mac pour contrôler vos pages web et vos maquettes.";
+"Agents can read and interact with your open webpages and Design Studio canvases. Turn this off at any time to stop access." = "Les agents peuvent lire et modifier vos pages web ouvertes et vos canevas du Studio de design. Désactivez cette option à tout moment.";
+"Design canvas connected" = "Canevas connecté";
+"Design Studio ready on demand" = "Studio de design prêt à la demande";
+"Add Nous Browser once to Claude, Codex, Antigravity, or Gemini. When an agent needs the browser or Design Studio, Nous opens by itself. Restart the agent app after adding." = "Ajoutez Nous Browser une fois à Claude, Codex, Antigravity ou Gemini, puis redémarrez l’application concernée.";
+"Copy Claude CLI Command" = "Copier la commande Claude CLI";

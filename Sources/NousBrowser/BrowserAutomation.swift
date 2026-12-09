@@ -30,6 +30,8 @@ final class BrowserAutomationExecutor {
             return AutomationResponse(error: error.message)
         } catch let error as AutomationError {
             return AutomationResponse(error: error.message)
+        } catch let error as OpenPencilServer.ServerError {
+            return AutomationResponse(error: error.localizedDescription)
         } catch {
             return AutomationResponse(error: "The browser operation could not complete. Refresh the page snapshot and try again.")
         }
@@ -183,6 +185,8 @@ final class BrowserAutomationExecutor {
         case "browser_get_layout", "browser_apply_layout", "browser_space", "browser_delete_space",
              "browser_group", "browser_close_group", "browser_tab":
             return value(try await organize(request.tool, args))
+        case let tool where OpenPencilAutomation.toolNames.contains(tool):
+            return await OpenPencilAutomation.execute(tool: tool, arguments: args, windows: windows)
         default:
             throw AutomationFailure("Unknown browser tool: \(request.tool).")
         }

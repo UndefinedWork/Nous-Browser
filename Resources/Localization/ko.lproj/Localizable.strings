@@ -830,3 +830,12 @@
 "Your imported static images and looping videos." = "가져온 정적 이미지 및 반복 동영상입니다.";
 "4-Finger ↑" = "네 손가락 ↑";
 "Switch Windows" = "윈도우 전환";
+"Design Studio" = "디자인 스튜디오";
+"Unable to Open Design Studio" = "디자인 스튜디오를 열 수 없습니다";
+"Built-in vector and UI design studio (.fig, .pen, .sketch)" = "내장 벡터 및 UI 디자인 스튜디오 (.fig, .pen, .sketch)";
+"Connect Claude, Codex, Antigravity, Gemini, or other trusted MCP agents on this Mac to control webpages and Design Studio canvases." = "이 Mac의 Claude, Codex, Antigravity, Gemini 등 신뢰할 수 있는 MCP 에이전트를 연결하여 웹페이지와 디자인 캔버스를 제어합니다.";
+"Agents can read and interact with your open webpages and Design Studio canvases. Turn this off at any time to stop access." = "에이전트는 열린 웹페이지와 디자인 캔버스를 읽고 조작할 수 있습니다. 언제든지 접근을 끌 수 있습니다.";
+"Design canvas connected" = "디자인 캔버스 연결됨";
+"Design Studio ready on demand" = "디자인 스튜디오 준비됨";
+"Add Nous Browser once to Claude, Codex, Antigravity, or Gemini. When an agent needs the browser or Design Studio, Nous opens by itself. Restart the agent app after adding." = "Claude, Codex, Antigravity 또는 Gemini에 한 번만 추가하면 됩니다. 추가 후 해당 에이전트 앱을 재시작하세요.";
+"Copy Claude CLI Command" = "Claude CLI 명령 복사";

@@ -503,6 +503,7 @@ struct NousOSSpotlightView: View {
             ("act-expose", L10n.string("Exposé"), L10n.string("View all open desktop windows"), "expose mission control overview all windows", "rectangle.3.group", .cyan, .expose),
             ("act-tile", L10n.string("Tile All Windows"), L10n.string("Arrange visible windows in a grid"), "tile grid arrange layout", "square.grid.2x2", .blue, .tileAll),
             ("act-cascade", L10n.string("Cascade Windows"), L10n.string("Stack visible windows cleanly"), "cascade stack arrange", "square.stack.3d.up", .indigo, .cascade),
+            ("act-design-studio", L10n.string("Design Studio"), L10n.string("Built-in vector and UI design studio (.fig, .pen, .sketch)"), "design studio figma sketch pen canvas vector ui", "square.on.circle", .blue, .openPencil),
             ("act-screenshot", L10n.string("Take Screenshot"), screenshotSubtitle, "screenshot capture screen snap photo", "camera.viewfinder", .orange, .takeScreenshot),
             ("act-record", L10n.string(isRecording ? "Stop Recording" : "Record Screen"), recordingSubtitle, "record screen video capture recording stop", isRecording ? "stop.circle.fill" : "record.circle", .red, .toggleRecording),
             ("act-wallpaper", L10n.string("Change Wallpaper…"), L10n.string("Choose dynamic, image, or video wallpapers"), "wallpaper background theme video image", "photo.on.rectangle.angled", .pink, .wallpaper),
@@ -613,6 +614,9 @@ struct NousOSSpotlightView: View {
             case .cascade:
                 store.cascadeWindows()
                 store.dismissOverlay()
+            case .openPencil:
+                store.dismissOverlay()
+                OpenPencilManager.shared.open(in: nil)
             case .takeScreenshot:
                 store.dismissOverlay()
                 store.takeScreenshot()
@@ -648,6 +652,7 @@ private enum SpotlightAction {
     case expose
     case tileAll
     case cascade
+    case openPencil
     case takeScreenshot
     case toggleRecording
     case wallpaper

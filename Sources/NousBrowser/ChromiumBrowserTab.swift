@@ -127,6 +127,27 @@ final class BrowserTab: NSObject, Identifiable {
 
     func load(_ url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy) {
         guard !isShutDown else { return }
+        if OpenPencilManager.isOpenPencilAlias(url)
+            || (OpenPencilManager.shared.isEditorURL(url) && !OpenPencilManager.shared.isServerRunning) {
+            self.url = url
+            self.title = OpenPencilManager.editorTitle
+            hasLoaded = true
+            hasWebContent = true
+            errorDescription = nil
+            Task { @MainActor [weak self] in
+                guard let self, !self.isShutDown else { return }
+                do {
+                    let liveURL = try await OpenPencilManager.shared.ensureStarted()
+                    guard !self.isShutDown, self.url == url else { return }
+                    self.load(liveURL, cachePolicy: cachePolicy)
+                } catch {
+                    guard !self.isShutDown, self.url == url else { return }
+                    self.isLoading = false
+                    self.errorDescription = error.localizedDescription
+                }
+            }
+            return
+        }
         if let page = NativePage(url: url) {
             guard !isPrivate else { return }
             // Native pages never reach Chromium; any previous page stays hidden.
@@ -139,6 +160,30 @@ final class BrowserTab: NSObject, Identifiable {
             favicon = nil
             title = page.title(fallback: title)
             owner?.scheduleSave()
+            return
+        }
+        if OpenPencilManager.isOpenPencilAlias(url) || (OpenPencilManager.shared.isEditorURL(url) && !OpenPencilManager.shared.isServerRunning) {
+            guard !isPrivate else { return }
+            self.url = url
+            hasLoaded = true
+            hasWebContent = true
+            isLoading = true
+            errorDescription = nil
+            title = OpenPencilManager.editorTitle
+            Task { @MainActor [weak self] in
+                guard let self, !self.isShutDown else { return }
+                do {
+                    let liveURL = try await OpenPencilManager.shared.ensureStarted()
+                    guard !self.isShutDown, OpenPencilManager.shared.isEditorURL(self.url) else { return }
+                    self.url = liveURL
+                    self.webView.load(URLRequest(url: liveURL, cachePolicy: cachePolicy))
+                    self.owner?.scheduleSave()
+                } catch {
+                    guard !self.isShutDown else { return }
+                    self.isLoading = false
+                    self.errorDescription = error.localizedDescription
+                }
+            }
             return
         }
         let wasBlank = !hasWebContent && self.url == nil

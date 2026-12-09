@@ -429,6 +429,22 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
             context.controller.model.newTab(url: url)
             self.windowManager.activate(context)
         }
+        OpenPencilManager.shared.openInRegularWindow = { [weak self] url in
+            guard let self else { return }
+            if let nousOS = self.windowManager.nousOSController, nousOS.isActive {
+                nousOS.store.dismissOverlay()
+                nousOS.openExternalURLs([url])
+                nousOS.bringToFront()
+                return
+            }
+            let visible = self.windowManager.visibleContext
+            guard let context = visible.flatMap({ $0.controller.model.isPrivate ? nil : $0 })
+                ?? self.windowManager.activeRegularContext
+                ?? self.windowManager.newWindow() else { return }
+            context.controller.dismissAddress()
+            OpenPencilManager.shared.openOrFocus(url: url, in: context.controller.model)
+            self.windowManager.activate(context)
+        }
         #if NOUS_CHROMIUM_PREVIEW
         ChromiumSmokeCheck.run(windowManager: windowManager)
         #endif
@@ -468,6 +484,7 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
                 }
                 ChromiumDownloadCoordinator.shared.shutdown()
                 VideoDownloadManager.shared.shutdown()
+                OpenPencilManager.shared.shutdown()
                 self.automation.stop()
                 NBChromiumRuntime.completeApplicationTermination()
             }
@@ -498,6 +515,7 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         automation.stop()
         ChromiumDownloadCoordinator.shared.shutdown()
         VideoDownloadManager.shared.shutdown()
+        OpenPencilManager.shared.shutdown()
     }
 
     private var settingsWindow: SettingsWindowController?

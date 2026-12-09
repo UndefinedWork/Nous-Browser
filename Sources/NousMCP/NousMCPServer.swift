@@ -38,7 +38,8 @@ enum NousMCPServer {
                 let data = try JSONEncoder().encode(result)
                 var content: [Tool.Content] = [.text(text: String(decoding: data, as: UTF8.self), annotations: nil, _meta: nil)]
                 if let image = response.imageBase64 {
-                    content.append(.image(data: image, mimeType: "image/png", annotations: nil, _meta: nil))
+                    let mimeType = result.objectValue?["mime_type"]?.stringValue ?? "image/png"
+                    content.append(.image(data: image, mimeType: mimeType, annotations: nil, _meta: nil))
                 }
                 return .init(content: content, structuredContent: Optional.some(try Value(result)), isError: false)
             } catch is CancellationError {

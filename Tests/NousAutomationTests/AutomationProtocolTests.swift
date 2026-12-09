@@ -17,10 +17,12 @@ struct AutomationProtocolTests {
         #expect(throws: AutomationError.self) { try AutomationToolCatalog.validate(.init(tool: "browser_scroll", arguments: ["tab_id": .string("tab"), "x": .number(.infinity), "y": .number(0)])) }
         #expect(throws: AutomationError.self) { try AutomationToolCatalog.validate(.init(tool: "browser_reload", arguments: ["tab_id": .string("tab"), "bypass_cache": .string("true")])) }
         #expect(throws: AutomationError.self) { try AutomationToolCatalog.validate(.init(tool: "browser_evaluate", arguments: [:])) }
+        #expect(throws: AutomationError.self) { try AutomationToolCatalog.validate(.init(tool: "design_call_tool", arguments: ["name": .string("create_shape"), "arguments": .string("not-an-object")])) }
+        #expect(throws: AutomationError.self) { try AutomationToolCatalog.validate(.init(tool: "design_file", arguments: ["action": .string("invalid")])) }
     }
 
     @Test func catalogIsUniqueAndUsesExplicitPageTargets() throws {
-        #expect(AutomationToolCatalog.tools.count == 23)
+        #expect(AutomationToolCatalog.tools.count == 35)
         #expect(Set(AutomationToolCatalog.tools.map(\.name)).count == AutomationToolCatalog.tools.count)
         for tool in AutomationToolCatalog.tools {
             #expect(tool.inputSchema.objectValue?["additionalProperties"] == .bool(false))

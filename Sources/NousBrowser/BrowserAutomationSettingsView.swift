@@ -12,40 +12,44 @@ struct BrowserAutomationSettingsView: View {
     @State private var refresh = 0
 
     var body: some View {
+        let openPencil = OpenPencilManager.shared
         SettingsForm {
             SettingsRow("Access") {
                 Toggle(L10n.string("Allow AI agents to use Nous Browser"), isOn: Binding(
                     get: { service.isEnabled }, set: { service.setEnabled($0) }
                 ))
                 .toggleStyle(.checkbox)
-                SettingsNote("Connect trusted agents on this Mac using MCP.")
-                SettingsNote("Agents can read and interact with your open webpages, including signed-in sites. Turn this off at any time to stop access.")
+                SettingsNote("Connect Claude, Codex, Antigravity, Gemini, or other trusted MCP agents on this Mac to control webpages and Design Studio canvases.")
+                SettingsNote("Agents can read and interact with your open webpages and Design Studio canvases. Turn this off at any time to stop access.")
             }
             SettingsRow("Status") {
-                Label(statusTitle, systemImage: statusSymbol)
-                    .foregroundStyle(service.statusMessage != nil ? Color.red : Color.primary)
-                    .symbolRenderingMode(.hierarchical)
-                    .accessibilityIdentifier("automationStatus")
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(statusTitle, systemImage: statusSymbol)
+                        .foregroundStyle(service.statusMessage != nil ? Color.red : Color.primary)
+                        .symbolRenderingMode(.hierarchical)
+                        .accessibilityIdentifier("automationStatus")
+                    HStack(spacing: 8) {
+                        Label(
+                            L10n.string(openPencil.isEditorConnected ? "Design canvas connected" : "Design Studio ready on demand"),
+                            systemImage: openPencil.isEditorConnected ? "square.on.circle.fill" : "square.on.circle"
+                        )
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .symbolRenderingMode(.hierarchical)
+                    }
+                }
             }
             SettingsGap()
             SettingsRow("Connect") {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(MCPClientSetup.allCases) { client in
+                    ForEach(Array(MCPClientSetup.allCases.enumerated()), id: \.element.id) { index, client in
+                        if index > 0 { Divider() }
                         clientRow(client)
-                        Divider()
                     }
-                    HStack(spacing: 10) {
-                        clientIcon("terminal")
-                        Text(verbatim: "Claude Code")
-                        Spacer(minLength: 12)
-                        Button(L10n.string(copiedCommand ? "Copied" : "Copy Command")) { copy(service.claudeCodeCommand, command: true) }
-                            .help(service.claudeCodeCommand)
-                    }
-                    .padding(.vertical, 7)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 3)
-                .frame(width: 360)
+                .frame(width: 380)
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -53,29 +57,38 @@ struct BrowserAutomationSettingsView: View {
                 }
                 if let setupError {
                     Text(setupError).font(.callout).foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true).frame(width: 360, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true).frame(width: 380, alignment: .leading)
                 }
-                SettingsNote("Add Nous Browser to an app once. When an agent needs the browser, Nous opens by itself. Restart the agent app after adding.")
-                Button {
-                    withAnimation(reduceMotion ? nil : BrowserMotion.spring) { showsConfiguration.toggle() }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
-                            .rotationEffect(.degrees(showsConfiguration ? 90 : 0))
-                            .frame(width: 10)
-                        Text(L10n.string("Other Apps"))
+                SettingsNote("Add Nous Browser once to Claude, Codex, Antigravity, or Gemini. When an agent needs the browser or Design Studio, Nous opens by itself. Restart the agent app after adding.")
+                HStack(spacing: 12) {
+                    Button {
+                        withAnimation(reduceMotion ? nil : BrowserMotion.spring) { showsConfiguration.toggle() }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .rotationEffect(.degrees(showsConfiguration ? 90 : 0))
+                                .frame(width: 10)
+                            Text(L10n.string("Other Apps"))
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .accessibilityValue(L10n.string(showsConfiguration ? "Expanded" : "Collapsed"))
+
+                    Button(L10n.string(copiedCommand ? "Copied" : "Copy Claude CLI Command")) {
+                        copy(service.claudeCodeCommand)
+                    }
+                    .buttonStyle(.link)
+                    .font(.callout)
+                    .help(service.claudeCodeCommand)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityValue(L10n.string(showsConfiguration ? "Expanded" : "Collapsed"))
                 if showsConfiguration {
                     Text(service.connectionConfig)
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
-                        .frame(width: 340, alignment: .leading)
+                        .frame(width: 360, alignment: .leading)
                         .padding(10)
                         .background(Color(nsColor: .controlBackgroundColor),
                                     in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -94,7 +107,7 @@ struct BrowserAutomationSettingsView: View {
                 Text(service.lastActivity ?? L10n.string("No agent activity yet."))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
-                    .frame(maxWidth: 360, alignment: .leading)
+                    .frame(maxWidth: 380, alignment: .leading)
             }
         }
         .animation(reduceMotion ? nil : BrowserMotion.spring, value: copied)
@@ -104,7 +117,7 @@ struct BrowserAutomationSettingsView: View {
     private func clientRow(_ client: MCPClientSetup) -> some View {
         let added = refresh >= 0 && client.isConfigured(helper: service.helperPath)
         return HStack(spacing: 10) {
-            clientIcon(client == .codex ? "chevron.left.forwardslash.chevron.right" : "sparkle")
+            clientIcon(client.symbol)
             Text(verbatim: client.title)
             Spacer(minLength: 12)
             if added {
@@ -135,7 +148,7 @@ struct BrowserAutomationSettingsView: View {
             .frame(width: 18)
     }
 
-    private func copy(_ text: String, command: Bool) {
+    private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         copiedCommand = true

@@ -71,6 +71,18 @@ if [[ "${NOUS_SKIP_MEDIA_TOOLS:-0}" != 1 ]]; then
         done
     fi
 fi
+
+# Bundle the open-source OpenPencil web editor (MIT license) with Nous Browser's
+# loopback automation bridge inside Resources/OpenPencil/ for instant offline use.
+OPEN_PENCIL_DIST="${NOUS_OPEN_PENCIL_DIR:-$PROJECT_DIR/.build/open-pencil}/dist"
+if [[ "${NOUS_SKIP_OPEN_PENCIL:-0}" != 1 ]]; then
+    zsh "$PROJECT_DIR/Scripts/build-open-pencil.sh"
+    if [[ -f "$OPEN_PENCIL_DIST/index.html" ]]; then
+        rm -rf "$CONTENTS/Resources/OpenPencil"
+        ditto --norsrc --noextattr "$OPEN_PENCIL_DIST" "$CONTENTS/Resources/OpenPencil"
+        rm -f "$CONTENTS/Resources/OpenPencil/.nous-build-stamp"
+    fi
+fi
 mkdir -p "$STAGING_DIR/icon"
 xcrun swift Scripts/make-icon.swift "$STAGING_DIR/icon"
 iconutil -c icns "$STAGING_DIR/icon/AppIcon.iconset" -o "$CONTENTS/Resources/AppIcon.icns"

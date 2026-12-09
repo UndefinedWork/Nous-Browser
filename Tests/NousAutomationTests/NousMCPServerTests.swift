@@ -21,10 +21,12 @@ struct NousMCPServerTests {
             #expect(initialized.serverInfo.name == "nous-browser")
             #expect(initialized.capabilities.tools != nil)
             let (tools, cursor) = try await client.listTools()
-            #expect(tools.count == 23)
+            #expect(tools.count == 35)
             #expect(cursor == nil)
             #expect(tools.first { $0.name == "browser_snapshot" }?.annotations.readOnlyHint == true)
             #expect(tools.first { $0.name == "browser_close_tab" }?.annotations.destructiveHint == true)
+            #expect(tools.first { $0.name == "design_status" }?.annotations.readOnlyHint == true)
+            #expect(tools.first { $0.name == "design_call_tool" }?.annotations.readOnlyHint == false)
             let request = CallTool.request(.init(name: "browser_list_windows", arguments: [:]))
             let context: RequestContext<CallTool.Result> = try await client.send(request)
             let result = try await context.value
