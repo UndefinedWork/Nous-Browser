@@ -73,4 +73,45 @@ import Sparkle
         #expect(!updater.showsButton)
         #expect(updater.progress == nil)
     }
+
+    @Test func releaseNotesMarkdownParsesNestedListsHeadingsAndInlineFormatting() {
+        let raw = """
+        # Nous Browser 1.4.29
+
+        - **Built-in Design Studio (`nous://design`)**: Local-first studio.
+          - Opens native `.fig`, `.pen`, and `.sketch` files.
+        - **Reorganized sidebar `+` menu**: Four groups.
+
+        ## Notes
+
+        1. First step
+        2. Second step
+
+        > Restart after updating.
+
+        ---
+
+        Requires macOS 26.0 or later. Choose **Nous Browser → Check for Updates** to update.
+        """
+        let blocks = ReleaseNotesMarkdownParser.parse(raw, strippingLeadingTitle: "Nous Browser 1.4.29")
+        #expect(blocks == [
+            .bulletItem(indent: 0, text: "**Built-in Design Studio (`nous://design`)**: Local-first studio."),
+            .bulletItem(indent: 1, text: "Opens native `.fig`, `.pen`, and `.sketch` files."),
+            .bulletItem(indent: 0, text: "**Reorganized sidebar `+` menu**: Four groups."),
+            .heading(level: 2, text: "Notes"),
+            .orderedItem(indent: 0, marker: "1.", text: "First step"),
+            .orderedItem(indent: 0, marker: "2.", text: "Second step"),
+            .blockquote(text: "Restart after updating."),
+            .divider,
+            .paragraph(text: "Requires macOS 26.0 or later. Choose **Nous Browser → Check for Updates** to update.")
+        ])
+
+        let inline = ReleaseNotesMarkdownParser.attributedInline("**Built-in Design Studio (`nous://design`)**: Local-first studio.")
+        let renderedText = String(inline.characters)
+        #expect(renderedText == "Built-in Design Studio (nous://design): Local-first studio.")
+        #expect(!renderedText.contains("**"))
+        #expect(!renderedText.contains("`"))
+        #expect(inline.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+        #expect(inline.runs.contains { $0.inlinePresentationIntent?.contains(.code) == true })
+    }
 }

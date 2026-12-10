@@ -1,14 +1,23 @@
 /*
  * Nous Design — macOS 26 Liquid Glass & Nous Browser visual harmony layer.
- * Aligns surfaces, hairlines, typography, accent colors, and floating controls
- * with Nous Browser's native SwiftUI/AppKit chrome in both Light and Dark mode.
+ * Matches LibraryView's exact palette (#f6f6f6 / #1b1b1b page, #ffffff / #292929 cards),
+ * Instrument Serif display headings, capsule glass bars, circular icon controls, and
+ * continuous rounded cards across both Light and Dark mode.
  */
 
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('/__nous__/fonts/InstrumentSerif-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  /* Dark mode tokens tuned to Nous Browser's dark window backing */
-  --color-canvas: #161618;
-  --color-panel: #1f1f22;
-  --color-panel-secondary: #1a1a1d;
+  /* Dark mode tokens matched to Nous Browser LibraryStyle (white: 0.105 page, 0.16 card) */
+  --color-canvas: #1b1b1b;
+  --color-panel: #222224;
+  --color-panel-secondary: #1b1b1b;
   --color-panel-field: rgba(255, 255, 255, 0.065);
   --color-panel-field-hover: rgba(255, 255, 255, 0.105);
   --color-panel-focus: #0a84ff;
@@ -22,12 +31,20 @@
   --color-surface: #f5f5f7;
   --color-muted: #98989d;
   --color-input: rgba(255, 255, 255, 0.06);
-  --color-ruler-bg: rgb(26, 26, 29);
+  --color-ruler-bg: rgb(27, 27, 29);
   --color-ruler-tick: rgba(255, 255, 255, 0.24);
   --color-ruler-text: rgba(255, 255, 255, 0.48);
 
-  --nous-glass-bg: rgba(34, 34, 38, 0.76);
-  --nous-glass-border: rgba(255, 255, 255, 0.13);
+  --nous-card-bg: #292929;
+  --nous-card-border: rgba(255, 255, 255, 0.08);
+  --nous-card-shadow: 0 3px 12px rgba(0, 0, 0, 0.24);
+  --nous-card-hover-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --nous-glass-bg: rgba(44, 44, 48, 0.72);
+  --nous-glass-border: rgba(255, 255, 255, 0.12);
+  --nous-glass-shadow:
+    0 2px 12px rgba(0, 0, 0, 0.26),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  --nous-pill-active: rgba(255, 255, 255, 0.16);
   --floating-bar-shadow:
     0 12px 32px rgba(0, 0, 0, 0.44),
     0 2px 8px rgba(0, 0, 0, 0.28),
@@ -36,29 +53,37 @@
 }
 
 html[data-theme='light'] {
-  /* Light mode tokens tuned to Nous Browser's lightWindowBacking (250/255) */
-  --color-canvas: #f2f2f5;
-  --color-panel: #fafafa;
-  --color-panel-secondary: #f4f4f6;
-  --color-panel-field: rgba(0, 0, 0, 0.045);
-  --color-panel-field-hover: rgba(0, 0, 0, 0.075);
+  /* Light mode tokens matched to Nous Browser LibraryStyle (white: 0.965 page, 1.0 card) */
+  --color-canvas: #f6f6f6;
+  --color-panel: #ffffff;
+  --color-panel-secondary: #f6f6f6;
+  --color-panel-field: rgba(0, 0, 0, 0.042);
+  --color-panel-field-hover: rgba(0, 0, 0, 0.07);
   --color-panel-focus: #007aff;
   --color-panel-selected: #007aff;
   --color-panel-selected-muted: rgba(0, 122, 255, 0.12);
-  --color-border: rgba(0, 0, 0, 0.08);
-  --color-hover: rgba(0, 0, 0, 0.055);
+  --color-border: rgba(0, 0, 0, 0.07);
+  --color-hover: rgba(0, 0, 0, 0.05);
   --color-accent: #007aff;
   --color-on-accent: #ffffff;
   --color-primary: #0066d6;
   --color-surface: #1d1d1f;
   --color-muted: #6e6e73;
   --color-input: rgba(255, 255, 255, 0.92);
-  --color-ruler-bg: rgb(246, 246, 248);
+  --color-ruler-bg: rgb(246, 246, 246);
   --color-ruler-tick: rgba(0, 0, 0, 0.22);
   --color-ruler-text: rgba(0, 0, 0, 0.48);
 
-  --nous-glass-bg: rgba(252, 252, 254, 0.78);
-  --nous-glass-border: rgba(0, 0, 0, 0.09);
+  --nous-card-bg: #ffffff;
+  --nous-card-border: rgba(0, 0, 0, 0.06);
+  --nous-card-shadow: 0 3px 10px rgba(0, 0, 0, 0.04);
+  --nous-card-hover-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
+  --nous-glass-bg: rgba(255, 255, 255, 0.78);
+  --nous-glass-border: rgba(0, 0, 0, 0.08);
+  --nous-glass-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.045),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.92);
+  --nous-pill-active: rgba(0, 0, 0, 0.09);
   --floating-bar-shadow:
     0 10px 28px rgba(0, 0, 0, 0.10),
     0 2px 6px rgba(0, 0, 0, 0.06),
@@ -81,12 +106,88 @@ input[type='number'],
   font-variant-numeric: tabular-nums;
 }
 
+/* Nous Browser editorial serif display title (exact match to LibraryView) */
+.nous-display-title {
+  font-family: 'Instrument Serif', 'New York', Georgia, serif;
+  font-size: 40px;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+  color: var(--color-surface);
+}
+
+/* Nous Browser Liquid Glass capsule bar (matches .glassEffect(.regular, in: Capsule())) */
+.nous-glass-capsule {
+  background: var(--nous-glass-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-radius: 9999px;
+  box-shadow:
+    var(--nous-glass-shadow),
+    0 0 0 0.5px var(--nous-glass-border);
+}
+
+.nous-glass-pill {
+  border-radius: 9999px;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.nous-glass-pill[data-active='true'] {
+  background: var(--nous-pill-active);
+  color: var(--color-surface);
+}
+
+/* Circular Liquid Glass action button (matches LibraryView syncBadge 32x32) */
+.nous-glass-circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--nous-glass-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow:
+    var(--nous-glass-shadow),
+    0 0 0 0.5px var(--nous-glass-border);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease;
+}
+
+.nous-glass-circle:hover {
+  transform: scale(1.04);
+  color: var(--color-surface);
+}
+
+.nous-glass-circle:active {
+  transform: scale(0.96);
+}
+
+/* Nous Browser LibraryCard surface (exact 18px radius + 0.5px hairline + soft shadow) */
+.nous-card {
+  background: var(--nous-card-bg);
+  border-radius: 18px;
+  box-shadow:
+    var(--nous-card-shadow),
+    0 0 0 0.5px var(--nous-card-border);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nous-card-interactive:hover {
+  transform: translateY(-1.5px);
+  box-shadow:
+    var(--nous-card-hover-shadow),
+    0 0 0 0.5px var(--nous-card-border);
+}
+
 /* Liquid Glass floating canvas toolbar */
 [data-test-id='toolbar'] {
   background: var(--nous-glass-bg) !important;
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border-radius: 14px !important;
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  border-radius: 16px !important;
   padding: 5px !important;
 }
 
@@ -94,38 +195,42 @@ input[type='number'],
 [role='menu'],
 [role='listbox'],
 [data-reka-popper-content-wrapper] > div {
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
 }
 
-/* Harmonized document tab bar matching Nous Browser's calm chrome */
+[role='dialog'] {
+  border-radius: 20px !important;
+}
+
+/* Harmonized document tab bar matching Nous Browser's calm Liquid Glass chrome */
 [data-slot='tab-bar'] {
   height: 36px !important;
-  background: var(--color-panel-secondary) !important;
+  background: var(--color-canvas) !important;
   border-bottom-color: var(--color-border) !important;
-  padding-inline: 6px;
-  gap: 2px;
+  padding-inline: 8px;
+  gap: 3px;
 }
 
 [data-slot='tab-item'] {
-  height: 28px !important;
+  height: 26px !important;
   margin-block: auto !important;
   border: none !important;
-  border-radius: 8px !important;
-  transition: background-color 140ms ease, color 140ms ease;
+  border-radius: 9999px !important;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 [data-slot='tab-item'][data-active] {
-  background: var(--color-panel) !important;
+  background: var(--nous-card-bg) !important;
   box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.08),
-    0 0 0 0.5px var(--color-border);
+    0 1px 3px rgba(0, 0, 0, 0.08),
+    0 0 0 0.5px var(--nous-card-border);
 }
 
 html[data-theme='dark'] [data-slot='tab-item'][data-active] {
   box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.35),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.08),
+    0 1px 4px rgba(0, 0, 0, 0.32),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.10),
     0 0 0 0.5px rgba(255, 255, 255, 0.08);
 }
 
@@ -133,7 +238,20 @@ html[data-theme='dark'] [data-slot='tab-item'][data-active] {
   background: var(--color-hover);
 }
 
+[data-test-id='tabbar-new'] {
+  border-radius: 9999px !important;
+}
+
 /* Cleaner inspector & layers panel borders */
 [data-test-id='properties-panel'] {
   border-inline-start-color: var(--color-border) !important;
+}
+
+/* Calm hidden scrollbars on Home matching LibraryView .scrollIndicators(.hidden) */
+.nous-home-scroll {
+  scrollbar-width: none;
+}
+
+.nous-home-scroll::-webkit-scrollbar {
+  display: none;
 }

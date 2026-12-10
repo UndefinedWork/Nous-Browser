@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import Network
@@ -34,11 +35,32 @@ final class OpenPencilServer {
     }
 
     static let defaultPort: UInt16 = 47618
-    private static let maxWebSocketPayloadBytes = 16 * 1024 * 1024
-    private static let maxFilePayloadBytes = 100 * 1024 * 1024
-    private static let allowedFileExtensions: Set<String> = [
-        "fig", "pen", "sketch", "jam", "svg", "png", "jpg", "jpeg", "webp", "pdf", "json", "md"
+    private nonisolated static let maxWebSocketPayloadBytes = 16 * 1024 * 1024
+    private nonisolated static let maxFilePayloadBytes = 100 * 1024 * 1024
+    private nonisolated static let maxCoverPayloadBytes = 10 * 1024 * 1024
+    private nonisolated static let allowedFileExtensions: Set<String> = [
+        "fig", "pen", "sketch", "jam", "deck", "svg", "png", "jpg", "jpeg", "webp", "pdf", "json", "md"
     ]
+    private nonisolated static let designLibraryExtensions: Set<String> = ["fig", "jam", "deck"]
+
+    struct DesignsStorageProvider {
+        let designsFolder: @MainActor () -> URL
+        let dataFolder: @MainActor () -> URL
+        let isUsingICloud: @MainActor () -> Bool
+
+        static var library: DesignsStorageProvider {
+            DesignsStorageProvider(
+                designsFolder: { LibraryStore.shared.designsFolder },
+                dataFolder: { LibraryStore.shared.designsDataFolder },
+                isUsingICloud: { LibraryStore.shared.isUsingICloud }
+            )
+        }
+    }
+
+    private struct DesignIndexEntry: Codable {
+        var filename: String
+        var lastRequestedName: String
+    }
 
     let bridgeToken: String
     private(set) var port: UInt16 = 0
@@ -47,12 +69,47 @@ final class OpenPencilServer {
 
     private let rootDirectory: URL
     private let preferredPort: UInt16?
+    private let designsStorage: DesignsStorageProvider
     private let queue = DispatchQueue(label: "com.cellier.nous-browser.open-pencil")
+    private let staticIOQueue = DispatchQueue(label: "com.cellier.nous-browser.open-pencil.static-io", qos: .userInitiated, attributes: .concurrent)
+    private let designsIOQueue = DispatchQueue(label: "com.cellier.nous-browser.open-pencil.designs-io", qos: .userInitiated)
+    private nonisolated let staticCache = StaticAssetCache()
     private var listener: NWListener?
     private var connections: [UUID: ClientConnection] = [:]
     private var registeredOrder: [UUID] = []
     private var pendingRPCs: [String: PendingRPC] = [:]
     private var connectionWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
+
+    private final class StaticAssetCache: @unchecked Sendable {
+        private let cache: NSCache<NSString, CachedStaticAsset> = {
+            let cache = NSCache<NSString, CachedStaticAsset>()
+            cache.totalCostLimit = 24 * 1024 * 1024
+            return cache
+        }()
+
+        func object(forKey key: NSString) -> CachedStaticAsset? {
+            cache.object(forKey: key)
+        }
+
+        func setObject(_ obj: CachedStaticAsset, forKey key: NSString, cost: Int) {
+            cache.setObject(obj, forKey: key, cost: cost)
+        }
+    }
+
+    private final class CachedStaticAsset: NSObject, @unchecked Sendable {
+        let data: Data
+        let etag: String
+        let mime: String
+        let mtime: TimeInterval
+        let size: Int
+        init(data: Data, etag: String, mime: String, mtime: TimeInterval, size: Int) {
+            self.data = data
+            self.etag = etag
+            self.mime = mime
+            self.mtime = mtime
+            self.size = size
+        }
+    }
 
     var isEditorConnected: Bool { !registeredOrder.isEmpty }
 
@@ -72,6 +129,8 @@ final class OpenPencilServer {
         let network: NWConnection
         var isWebSocket = false
         var isRegistered = false
+        var keepAlive = true
+        var inFlightHTTP = false
         var buffer = Data()
         var fragmentedOpcode: UInt8?
         var fragmentedPayload = Data()
@@ -85,16 +144,21 @@ final class OpenPencilServer {
         }
     }
 
-    private struct HTTPRequestHead {
+    private struct HTTPRequestHead: Sendable {
         let method: String
         let target: String
         let headers: [String: String]
         let bodyOffset: Int
     }
 
-    init(rootDirectory: URL, preferredPort: UInt16? = OpenPencilServer.defaultPort) {
+    init(
+        rootDirectory: URL,
+        preferredPort: UInt16? = OpenPencilServer.defaultPort,
+        designsStorage: DesignsStorageProvider = .library
+    ) {
         self.rootDirectory = rootDirectory.standardizedFileURL
         self.preferredPort = preferredPort
+        self.designsStorage = designsStorage
         self.bridgeToken = Self.generateToken()
     }
 
@@ -359,27 +423,28 @@ final class OpenPencilServer {
     // MARK: - HTTP Handling
 
     private func processHTTPData(for client: ClientConnection) {
+        guard !client.inFlightHTTP else { return }
         if !client.httpHeaderParsed {
             let delimiter = Data([0x0D, 0x0A, 0x0D, 0x0A])
             guard let headerRange = client.buffer.range(of: delimiter) else {
                 if client.buffer.count > 65_536 {
-                    sendHTTP(status: 431, reason: "Request Header Fields Too Large", body: Data(), on: client)
+                    sendHTTP(status: 431, reason: "Request Header Fields Too Large", body: Data(), forceClose: true, on: client)
                 }
                 return
             }
             let headerData = client.buffer.subdata(in: 0..<headerRange.lowerBound)
             guard let headerString = String(data: headerData, encoding: .utf8) else {
-                sendHTTP(status: 400, reason: "Bad Request", body: Data(), on: client)
+                sendHTTP(status: 400, reason: "Bad Request", body: Data(), forceClose: true, on: client)
                 return
             }
             let lines = headerString.components(separatedBy: "\r\n")
             guard let requestLine = lines.first else {
-                sendHTTP(status: 400, reason: "Bad Request", body: Data(), on: client)
+                sendHTTP(status: 400, reason: "Bad Request", body: Data(), forceClose: true, on: client)
                 return
             }
             let parts = requestLine.split(separator: " ", maxSplits: 2)
             guard parts.count >= 2 else {
-                sendHTTP(status: 400, reason: "Bad Request", body: Data(), on: client)
+                sendHTTP(status: 400, reason: "Bad Request", body: Data(), forceClose: true, on: client)
                 return
             }
             var headers: [String: String] = [:]
@@ -392,7 +457,7 @@ final class OpenPencilServer {
             }
             let contentLength = Int(headers["content-length"] ?? "0") ?? 0
             guard contentLength >= 0, contentLength <= Self.maxFilePayloadBytes else {
-                sendHTTP(status: 413, reason: "Payload Too Large", body: Data(), on: client)
+                sendHTTP(status: 413, reason: "Payload Too Large", body: Data(), forceClose: true, on: client)
                 return
             }
             client.httpHeaderParsed = true
@@ -417,6 +482,8 @@ final class OpenPencilServer {
         client.httpHeaderParsed = false
         client.expectedBodyLength = 0
         client.pendingHTTPRequest = nil
+        client.keepAlive = head.headers["connection"]?.lowercased() != "close"
+        client.inFlightHTTP = true
 
         handleHTTPRequest(head, body: body, on: client)
     }
@@ -432,6 +499,7 @@ final class OpenPencilServer {
         // 1. WebSocket upgrade at /__nous__/ws
         if urlPath == "/__nous__/ws",
            head.headers["upgrade"]?.lowercased() == "websocket" {
+            client.inFlightHTTP = false
             handleWebSocketUpgrade(head, on: client)
             return
         }
@@ -439,6 +507,18 @@ final class OpenPencilServer {
         // 2. Same-origin bridge info at /__nous__/bridge-info
         if urlPath == "/__nous__/bridge-info" {
             handleBridgeInfo(head, on: client)
+            return
+        }
+
+        // 2a. Bundled Nous Browser display fonts at /__nous__/fonts/...
+        if urlPath.hasPrefix("/__nous__/fonts/") {
+            handleBundledFont(head, urlPath: urlPath, on: client)
+            return
+        }
+
+        // 2b. Built-in Nous Library designs storage at /__nous__/designs
+        if urlPath == "/__nous__/designs" || urlPath.hasPrefix("/__nous__/designs/") {
+            handleDesignsAPI(head, urlPath: urlPath, body: body, on: client)
             return
         }
 
@@ -450,7 +530,7 @@ final class OpenPencilServer {
 
         // 4. Static OpenPencil web assets (GET / HEAD)
         if head.method == "GET" || head.method == "HEAD" {
-            handleStaticAsset(method: head.method, urlPath: urlPath, on: client)
+            handleStaticAsset(head: head, urlPath: urlPath, on: client)
             return
         }
 
@@ -497,6 +577,697 @@ final class OpenPencilServer {
         )
     }
 
+    private struct HTTPResponsePayload: Sendable {
+        let status: Int
+        let reason: String
+        let contentType: String
+        let extraHeaders: [String: String]
+        let body: Data
+        let contentLengthOverride: Int?
+
+        init(
+            status: Int = 200,
+            reason: String = "OK",
+            contentType: String = "text/plain; charset=utf-8",
+            extraHeaders: [String: String] = [:],
+            body: Data = Data(),
+            contentLengthOverride: Int? = nil
+        ) {
+            self.status = status
+            self.reason = reason
+            self.contentType = contentType
+            self.extraHeaders = extraHeaders
+            self.body = body
+            self.contentLengthOverride = contentLengthOverride
+        }
+
+        static func json(_ object: [String: Any], status: Int = 200, reason: String = "OK") -> HTTPResponsePayload {
+            let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{}".utf8)
+            return HTTPResponsePayload(
+                status: status,
+                reason: reason,
+                contentType: "application/json; charset=utf-8",
+                extraHeaders: ["Cache-Control": "no-store"],
+                body: data
+            )
+        }
+    }
+
+    private func dispatchToMain(_ clientID: UUID, payload: HTTPResponsePayload) {
+        Task { @MainActor [weak self] in
+            guard let self, let client = self.connections[clientID] else { return }
+            self.sendHTTP(
+                status: payload.status,
+                reason: payload.reason,
+                contentType: payload.contentType,
+                extraHeaders: payload.extraHeaders,
+                body: payload.body,
+                contentLengthOverride: payload.contentLengthOverride,
+                on: client
+            )
+        }
+    }
+
+    // MARK: - Bundled Nous Browser Fonts
+
+    private func handleBundledFont(_ head: HTTPRequestHead, urlPath: String, on client: ClientConnection) {
+        guard head.method == "GET" || head.method == "HEAD" else {
+            sendHTTP(status: 405, reason: "Method Not Allowed", body: Data(), on: client)
+            return
+        }
+        let fontName = String(urlPath.dropFirst("/__nous__/fonts/".count))
+        guard fontName == "InstrumentSerif-Regular.ttf" else {
+            sendHTTP(status: 404, reason: "Not Found", body: Data("Font not found.".utf8), on: client)
+            return
+        }
+        let clientID = client.id
+        let ifNoneMatch = head.headers["if-none-match"]
+        let isHead = head.method == "HEAD"
+        let resourceURL = Bundle.main.resourceURL
+        let bundleURL = Bundle.main.bundleURL
+        let cwd = FileManager.default.currentDirectoryPath
+        let cache = staticCache
+
+        staticIOQueue.async { [weak self] in
+            guard let self else { return }
+            let candidates: [URL] = [
+                resourceURL?.appendingPathComponent("Fonts/\(fontName)"),
+                resourceURL?.appendingPathComponent(fontName),
+                URL(fileURLWithPath: cwd).appendingPathComponent("Resources/Fonts/\(fontName)"),
+                bundleURL.deletingLastPathComponent().appendingPathComponent("Resources/Fonts/\(fontName)")
+            ].compactMap { $0 }
+
+            let fm = FileManager.default
+            guard let fontURL = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else {
+                self.dispatchToMain(clientID, payload: HTTPResponsePayload(status: 404, reason: "Not Found", body: Data("Font not found.".utf8)))
+                return
+            }
+            let payload = Self.loadStaticPayload(
+                fileURL: fontURL,
+                isHead: isHead,
+                ifNoneMatch: ifNoneMatch,
+                immutable: true,
+                cache: cache
+            )
+            self.dispatchToMain(clientID, payload: payload)
+        }
+    }
+
+    // MARK: - Nous Library Designs Storage API
+
+    private func handleDesignsAPI(_ head: HTTPRequestHead, urlPath: String, body: Data, on client: ClientConnection) {
+        guard isTrustedLoopbackHost(head.headers) else {
+            sendHTTP(status: 403, reason: "Forbidden", body: Data("Forbidden".utf8), on: client)
+            return
+        }
+        guard head.headers["authorization"] == "Bearer \(bridgeToken)" else {
+            sendHTTP(status: 401, reason: "Unauthorized", body: Data("Unauthorized".utf8), on: client)
+            return
+        }
+
+        let designsFolder = designsStorage.designsFolder().standardizedFileURL
+        let dataFolder = designsStorage.dataFolder().standardizedFileURL
+        let isUsingICloud = designsStorage.isUsingICloud()
+        let clientID = client.id
+
+        // Collection endpoint: GET /__nous__/designs
+        if urlPath == "/__nous__/designs" || urlPath == "/__nous__/designs/" {
+            guard head.method == "GET" else {
+                sendHTTP(status: 405, reason: "Method Not Allowed", body: Data(), on: client)
+                return
+            }
+            designsIOQueue.async { [weak self] in
+                guard let self else { return }
+                let payload = Self.buildListDesignsPayload(
+                    designsFolder: designsFolder,
+                    dataFolder: dataFolder,
+                    isUsingICloud: isUsingICloud
+                )
+                self.dispatchToMain(clientID, payload: payload)
+            }
+            return
+        }
+
+        let suffix = String(urlPath.dropFirst("/__nous__/designs/".count))
+
+        // Reveal in Finder: POST /__nous__/designs/reveal
+        if suffix == "reveal" {
+            guard head.method == "POST" else {
+                sendHTTP(status: 405, reason: "Method Not Allowed", body: Data(), on: client)
+                return
+            }
+            designsIOQueue.async { [weak self] in
+                guard let self else { return }
+                try? FileManager.default.createDirectory(at: designsFolder, withIntermediateDirectories: true)
+                var targetURL = designsFolder
+                if !body.isEmpty,
+                   let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                   let id = json["id"] as? String,
+                   Self.isValidDesignID(id) {
+                    let index = Self.loadDesignIndex(in: dataFolder)
+                    if let resolved = Self.resolveExistingDesignURL(id: id, designsFolder: designsFolder, index: index) {
+                        targetURL = resolved
+                    }
+                }
+                Task { @MainActor [weak self] in
+                    if targetURL == designsFolder {
+                        NSWorkspace.shared.open(designsFolder)
+                    } else {
+                        NSWorkspace.shared.activateFileViewerSelecting([targetURL])
+                    }
+                    guard let self, let active = self.connections[clientID] else { return }
+                    self.sendJSON(["revealed": true], on: active)
+                }
+            }
+            return
+        }
+
+        let parts = suffix.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard let rawID = parts.first,
+              let decodedID = rawID.removingPercentEncoding,
+              Self.isValidDesignID(decodedID) else {
+            sendHTTP(status: 400, reason: "Bad Request", body: Data("Invalid design identifier.".utf8), on: client)
+            return
+        }
+
+        // Cover PNG endpoint: GET/PUT /__nous__/designs/<id>/cover
+        if parts.count == 2 && parts[1] == "cover" {
+            designsIOQueue.async { [weak self] in
+                guard let self else { return }
+                let payload = Self.buildDesignCoverPayload(head, id: decodedID, dataFolder: dataFolder, body: body)
+                self.dispatchToMain(clientID, payload: payload)
+            }
+            return
+        }
+
+        guard parts.count == 1 else {
+            sendHTTP(status: 404, reason: "Not Found", body: Data("Not Found".utf8), on: client)
+            return
+        }
+
+        switch head.method {
+        case "GET", "HEAD":
+            designsIOQueue.async { [weak self] in
+                guard let self else { return }
+                let payload = Self.buildGetDesignPayload(head, id: decodedID, designsFolder: designsFolder, dataFolder: dataFolder)
+                self.dispatchToMain(clientID, payload: payload)
+            }
+        case "PUT":
+            designsIOQueue.async { [weak self] in
+                guard let self else { return }
+                let payload = Self.buildPutDesignPayload(head, id: decodedID, designsFolder: designsFolder, dataFolder: dataFolder, body: body)
+                self.dispatchToMain(clientID, payload: payload)
+            }
+        case "DELETE":
+            designsIOQueue.async { [weak self] in
+                guard let self else { return }
+                let payload = Self.buildDeleteDesignPayload(id: decodedID, designsFolder: designsFolder, dataFolder: dataFolder)
+                self.dispatchToMain(clientID, payload: payload)
+            }
+        default:
+            sendHTTP(status: 405, reason: "Method Not Allowed", body: Data(), on: client)
+        }
+    }
+
+    private nonisolated static func buildListDesignsPayload(
+        designsFolder: URL,
+        dataFolder: URL,
+        isUsingICloud: Bool
+    ) -> HTTPResponsePayload {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: designsFolder, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: dataFolder, withIntermediateDirectories: true)
+
+        var index = loadDesignIndex(in: dataFolder)
+        var filenameToID: [String: String] = [:]
+        for (docID, entry) in index {
+            filenameToID[entry.filename] = docID
+        }
+
+        let items = (try? fm.contentsOfDirectory(
+            at: designsFolder,
+            includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey, .isRegularFileKey, .isDirectoryKey],
+            options: []
+        )) ?? []
+
+        var seenFilenames = Set<String>()
+        var totalBytes: Int64 = 0
+        var documents: [[String: Any]] = []
+        let formatter = makeISO8601Formatter()
+
+        for item in items {
+            var filename = item.lastPathComponent
+            var isPlaceholder = false
+            if filename.hasPrefix("."), filename.hasSuffix(".icloud") {
+                filename = String(filename.dropFirst().dropLast(7))
+                isPlaceholder = true
+                try? fm.startDownloadingUbiquitousItem(at: designsFolder.appendingPathComponent(filename))
+            } else if filename.hasPrefix(".") {
+                continue
+            }
+            let ext = (filename as NSString).pathExtension.lowercased()
+            guard designLibraryExtensions.contains(ext) else { continue }
+            guard !seenFilenames.contains(filename) else { continue }
+            seenFilenames.insert(filename)
+
+            let values = try? item.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey, .isDirectoryKey])
+            if values?.isDirectory == true { continue }
+
+            let mtime = values?.contentModificationDate ?? values?.creationDate ?? Date.distantPast
+            let size = Int64(values?.fileSize ?? 0)
+            totalBytes += max(0, size)
+            let docID = filenameToID[filename] ?? filename
+            let stem = (filename as NSString).deletingPathExtension
+            let kind = designKind(forExtension: ext)
+            let revision = designRevision(modifiedAt: mtime, size: size)
+            let hasCover = fm.fileExists(atPath: coverURL(for: docID, in: dataFolder).path)
+
+            documents.append([
+                "id": docID,
+                "filename": filename,
+                "name": stem,
+                "kind": kind,
+                "size": size,
+                "updatedAt": formatter.string(from: mtime),
+                "revision": revision,
+                "hasCover": hasCover,
+                "isPlaceholder": isPlaceholder
+            ])
+        }
+
+        let originalCount = index.count
+        index = index.filter { seenFilenames.contains($0.value.filename) }
+        if index.count != originalCount {
+            saveDesignIndex(index, in: dataFolder)
+        }
+
+        documents.sort { lhs, rhs in
+            let lDate = lhs["updatedAt"] as? String ?? ""
+            let rDate = rhs["updatedAt"] as? String ?? ""
+            return lDate > rDate
+        }
+
+        let payload: [String: Any] = [
+            "storage": [
+                "isUsingICloud": isUsingICloud,
+                "folderPath": designsFolder.path,
+                "folderName": designsFolder.lastPathComponent
+            ],
+            "usage": [
+                "bytesUsed": totalBytes,
+                "documentCount": documents.count
+            ],
+            "documents": documents
+        ]
+        return .json(payload)
+    }
+
+    private nonisolated static func buildGetDesignPayload(
+        _ head: HTTPRequestHead,
+        id: String,
+        designsFolder: URL,
+        dataFolder: URL
+    ) -> HTTPResponsePayload {
+        let index = loadDesignIndex(in: dataFolder)
+        guard let fileURL = resolveExistingDesignURL(id: id, designsFolder: designsFolder, index: index) else {
+            return HTTPResponsePayload(status: 404, reason: "Not Found", body: Data("Design not found.".utf8))
+        }
+
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: fileURL.path) {
+            try? fm.startDownloadingUbiquitousItem(at: fileURL)
+            return HTTPResponsePayload(status: 404, reason: "Not Found", body: Data("Design is downloading from iCloud.".utf8))
+        }
+
+        do {
+            let values = try fileURL.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey])
+            let mtime = values.contentModificationDate ?? values.creationDate ?? Date.distantPast
+            let fileSize = values.fileSize ?? 0
+            guard fileSize <= maxFilePayloadBytes else {
+                return HTTPResponsePayload(status: 413, reason: "Payload Too Large", body: Data("Design file exceeds size limit.".utf8))
+            }
+            let revision = designRevision(modifiedAt: mtime, size: Int64(fileSize))
+            var extraHeaders: [String: String] = [
+                "Cache-Control": "no-store",
+                "Accept-Ranges": "bytes",
+                "X-Nous-Revision": revision,
+                "X-Nous-File-Size": "\(fileSize)"
+            ]
+
+            if head.method == "HEAD" {
+                return HTTPResponsePayload(
+                    status: 200,
+                    reason: "OK",
+                    contentType: "application/octet-stream",
+                    extraHeaders: extraHeaders,
+                    body: Data(),
+                    contentLengthOverride: fileSize
+                )
+            }
+
+            if let rangeHeader = head.headers["range"],
+               let byteRange = parseByteRange(rangeHeader, totalLength: fileSize) {
+                let handle = try FileHandle(forReadingFrom: fileURL)
+                defer { try? handle.close() }
+                try handle.seek(toOffset: UInt64(byteRange.lowerBound))
+                let sliceLength = byteRange.upperBound - byteRange.lowerBound + 1
+                let chunk = (try handle.read(upToCount: sliceLength)) ?? Data()
+                extraHeaders["Content-Range"] = "bytes \(byteRange.lowerBound)-\(byteRange.upperBound)/\(fileSize)"
+                return HTTPResponsePayload(
+                    status: 206,
+                    reason: "Partial Content",
+                    contentType: "application/octet-stream",
+                    extraHeaders: extraHeaders,
+                    body: chunk
+                )
+            }
+
+            let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+            return HTTPResponsePayload(
+                status: 200,
+                reason: "OK",
+                contentType: "application/octet-stream",
+                extraHeaders: extraHeaders,
+                body: data
+            )
+        } catch {
+            return HTTPResponsePayload(status: 500, reason: "Internal Server Error", body: Data(error.localizedDescription.utf8))
+        }
+    }
+
+    private nonisolated static func buildPutDesignPayload(
+        _ head: HTTPRequestHead,
+        id: String,
+        designsFolder: URL,
+        dataFolder: URL,
+        body: Data
+    ) -> HTTPResponsePayload {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: designsFolder, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: dataFolder, withIntermediateDirectories: true)
+        var index = loadDesignIndex(in: dataFolder)
+
+        let rawHeaderName = head.headers["x-nous-document-name"]?.removingPercentEncoding ?? ""
+        let requestedName = rawHeaderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requestedKind = (head.headers["x-nous-document-kind"] ?? "design").lowercased()
+        let desiredExt = fileExtension(forKind: requestedKind)
+        let fallbackStem = designLibraryExtensions.contains((id as NSString).pathExtension.lowercased())
+            ? (id as NSString).deletingPathExtension
+            : "Untitled"
+        let effectiveRequestedName = requestedName.isEmpty ? fallbackStem : requestedName
+        let sanitizedBase = sanitizeDesignBaseName(effectiveRequestedName)
+
+        let targetURL: URL
+        var oldURLToRemove: URL?
+
+        if let existingEntry = index[id],
+           let existingURL = safeDesignFileURL(filename: existingEntry.filename, in: designsFolder),
+           fm.fileExists(atPath: existingURL.path) {
+            let existingStem = (existingEntry.filename as NSString).deletingPathExtension
+            let existingExt = (existingEntry.filename as NSString).pathExtension.lowercased()
+            let ext = designLibraryExtensions.contains(existingExt) ? existingExt : desiredExt
+            if effectiveRequestedName != existingEntry.lastRequestedName && sanitizedBase != existingStem {
+                targetURL = uniqueDesignURL(in: designsFolder, baseName: sanitizedBase, ext: ext)
+                if targetURL != existingURL {
+                    oldURLToRemove = existingURL
+                }
+            } else {
+                targetURL = existingURL
+            }
+        } else if let directURL = safeDesignFileURL(filename: id, in: designsFolder),
+                  designLibraryExtensions.contains(directURL.pathExtension.lowercased()),
+                  fm.fileExists(atPath: directURL.path) {
+            let directStem = (id as NSString).deletingPathExtension
+            let directExt = (id as NSString).pathExtension.lowercased()
+            if !requestedName.isEmpty && sanitizedBase != directStem {
+                targetURL = uniqueDesignURL(in: designsFolder, baseName: sanitizedBase, ext: directExt)
+                if targetURL != directURL {
+                    oldURLToRemove = directURL
+                }
+            } else {
+                targetURL = directURL
+            }
+        } else {
+            targetURL = uniqueDesignURL(in: designsFolder, baseName: sanitizedBase, ext: desiredExt)
+        }
+
+        do {
+            try body.write(to: targetURL, options: .atomic)
+            if let oldURLToRemove {
+                try? fm.removeItem(at: oldURLToRemove)
+            }
+            index[id] = DesignIndexEntry(
+                filename: targetURL.lastPathComponent,
+                lastRequestedName: effectiveRequestedName
+            )
+            saveDesignIndex(index, in: dataFolder)
+
+            let values = try? targetURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            let mtime = values?.contentModificationDate ?? Date()
+            let size = Int64(values?.fileSize ?? body.count)
+            let revision = designRevision(modifiedAt: mtime, size: size)
+            let formatter = makeISO8601Formatter()
+            let payload: [String: Any] = [
+                "id": id,
+                "filename": targetURL.lastPathComponent,
+                "name": (targetURL.lastPathComponent as NSString).deletingPathExtension,
+                "kind": designKind(forExtension: targetURL.pathExtension.lowercased()),
+                "size": size,
+                "updatedAt": formatter.string(from: mtime),
+                "revision": revision
+            ]
+            return .json(payload)
+        } catch {
+            return HTTPResponsePayload(status: 500, reason: "Internal Server Error", body: Data(error.localizedDescription.utf8))
+        }
+    }
+
+    private nonisolated static func buildDeleteDesignPayload(
+        id: String,
+        designsFolder: URL,
+        dataFolder: URL
+    ) -> HTTPResponsePayload {
+        let fm = FileManager.default
+        var index = loadDesignIndex(in: dataFolder)
+        if let fileURL = resolveExistingDesignURL(id: id, designsFolder: designsFolder, index: index),
+           fm.fileExists(atPath: fileURL.path) {
+            do {
+                try fm.trashItem(at: fileURL, resultingItemURL: nil)
+            } catch {
+                try? fm.removeItem(at: fileURL)
+            }
+        }
+        if index.removeValue(forKey: id) != nil {
+            saveDesignIndex(index, in: dataFolder)
+        }
+        try? fm.removeItem(at: coverURL(for: id, in: dataFolder))
+        return .json(["deleted": true])
+    }
+
+    private nonisolated static func buildDesignCoverPayload(
+        _ head: HTTPRequestHead,
+        id: String,
+        dataFolder: URL,
+        body: Data
+    ) -> HTTPResponsePayload {
+        let fileURL = coverURL(for: id, in: dataFolder)
+        if head.method == "GET" {
+            guard let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+                  let size = values.fileSize, size > 0 else {
+                return HTTPResponsePayload(status: 404, reason: "Not Found", body: Data("Cover not found.".utf8))
+            }
+            let mtime = values.contentModificationDate ?? Date.distantPast
+            let etag = "W/\"\(designRevision(modifiedAt: mtime, size: Int64(size)))\""
+            if head.headers["if-none-match"] == etag {
+                return HTTPResponsePayload(
+                    status: 304,
+                    reason: "Not Modified",
+                    contentType: "image/png",
+                    extraHeaders: ["Cache-Control": "no-cache", "ETag": etag],
+                    body: Data(),
+                    contentLengthOverride: 0
+                )
+            }
+            guard let data = try? Data(contentsOf: fileURL), !data.isEmpty else {
+                return HTTPResponsePayload(status: 404, reason: "Not Found", body: Data("Cover not found.".utf8))
+            }
+            return HTTPResponsePayload(
+                status: 200,
+                reason: "OK",
+                contentType: "image/png",
+                extraHeaders: ["Cache-Control": "no-cache", "ETag": etag],
+                body: data
+            )
+        }
+        if head.method == "PUT" {
+            guard body.count <= maxCoverPayloadBytes else {
+                return HTTPResponsePayload(status: 413, reason: "Payload Too Large", body: Data("Cover exceeds size limit.".utf8))
+            }
+            do {
+                try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try body.write(to: fileURL, options: .atomic)
+                return .json(["saved": true])
+            } catch {
+                return HTTPResponsePayload(status: 500, reason: "Internal Server Error", body: Data(error.localizedDescription.utf8))
+            }
+        }
+        return HTTPResponsePayload(status: 405, reason: "Method Not Allowed")
+    }
+
+    private func sendJSON(_ object: [String: Any], status: Int = 200, reason: String = "OK", on client: ClientConnection) {
+        let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{}".utf8)
+        sendHTTP(
+            status: status,
+            reason: reason,
+            contentType: "application/json; charset=utf-8",
+            extraHeaders: ["Cache-Control": "no-store"],
+            body: data,
+            on: client
+        )
+    }
+
+    private nonisolated static func isValidDesignID(_ id: String) -> Bool {
+        guard !id.isEmpty, id.count <= 255 else { return false }
+        if id == "." || id == ".." { return false }
+        if id.contains("/") || id.contains("\\") || id.contains("\0") { return false }
+        if id.contains("..") { return false }
+        return true
+    }
+
+    private nonisolated static func safeDesignFileURL(filename: String, in designsFolder: URL) -> URL? {
+        guard isValidDesignID(filename) else { return nil }
+        let candidate = designsFolder.appendingPathComponent(filename, isDirectory: false).standardizedFileURL
+        let prefix = designsFolder.path.hasSuffix("/") ? designsFolder.path : designsFolder.path + "/"
+        guard candidate.path.hasPrefix(prefix) else { return nil }
+        return candidate
+    }
+
+    private nonisolated static func resolveExistingDesignURL(id: String, designsFolder: URL, index: [String: DesignIndexEntry]) -> URL? {
+        let fm = FileManager.default
+        if let entry = index[id],
+           let mapped = safeDesignFileURL(filename: entry.filename, in: designsFolder) {
+            if fm.fileExists(atPath: mapped.path) || fm.fileExists(atPath: iCloudPlaceholderURL(for: mapped).path) {
+                return mapped
+            }
+        }
+        if let direct = safeDesignFileURL(filename: id, in: designsFolder),
+           designLibraryExtensions.contains(direct.pathExtension.lowercased()) {
+            if fm.fileExists(atPath: direct.path) || fm.fileExists(atPath: iCloudPlaceholderURL(for: direct).path) {
+                return direct
+            }
+        }
+        return nil
+    }
+
+    private nonisolated static func designIndexURL(in dataFolder: URL) -> URL {
+        dataFolder.appendingPathComponent("index.json", isDirectory: false)
+    }
+
+    private nonisolated static func loadDesignIndex(in dataFolder: URL) -> [String: DesignIndexEntry] {
+        guard let data = try? Data(contentsOf: designIndexURL(in: dataFolder)),
+              let decoded = try? JSONDecoder().decode([String: DesignIndexEntry].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private nonisolated static func saveDesignIndex(_ index: [String: DesignIndexEntry], in dataFolder: URL) {
+        try? FileManager.default.createDirectory(at: dataFolder, withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(index) else { return }
+        try? data.write(to: designIndexURL(in: dataFolder), options: .atomic)
+    }
+
+    private nonisolated static func coverURL(for id: String, in dataFolder: URL) -> URL {
+        let digest = SHA256.hash(data: Data(id.utf8))
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        return dataFolder
+            .appendingPathComponent("Covers", isDirectory: true)
+            .appendingPathComponent("\(hex).png", isDirectory: false)
+    }
+
+    private nonisolated static func iCloudPlaceholderURL(for fileURL: URL) -> URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent(".\(fileURL.lastPathComponent).icloud")
+    }
+
+    private nonisolated static func sanitizeDesignBaseName(_ raw: String) -> String {
+        let cleaned = raw
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
+            .replacingOccurrences(of: "\0", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let capped = cleaned.count > 180 ? String(cleaned.prefix(180)).trimmingCharacters(in: .whitespacesAndNewlines) : cleaned
+        return capped.isEmpty ? "Untitled" : capped
+    }
+
+    private nonisolated static func uniqueDesignURL(in folder: URL, baseName: String, ext: String) -> URL {
+        let fm = FileManager.default
+        let first = folder.appendingPathComponent("\(baseName).\(ext)", isDirectory: false)
+        if !fm.fileExists(atPath: first.path) && !fm.fileExists(atPath: iCloudPlaceholderURL(for: first).path) {
+            return first
+        }
+        var index = 2
+        while true {
+            let candidate = folder.appendingPathComponent("\(baseName) \(index).\(ext)", isDirectory: false)
+            if !fm.fileExists(atPath: candidate.path) && !fm.fileExists(atPath: iCloudPlaceholderURL(for: candidate).path) {
+                return candidate
+            }
+            index += 1
+        }
+    }
+
+    private nonisolated static func fileExtension(forKind kind: String) -> String {
+        switch kind {
+        case "board": "jam"
+        case "slides": "deck"
+        default: "fig"
+        }
+    }
+
+    private nonisolated static func designKind(forExtension ext: String) -> String {
+        switch ext {
+        case "jam": "board"
+        case "deck": "slides"
+        default: "design"
+        }
+    }
+
+    private nonisolated static func designRevision(modifiedAt: Date, size: Int64) -> String {
+        let ms = Int64((modifiedAt.timeIntervalSince1970 * 1000).rounded())
+        return "\(ms)-\(size)"
+    }
+
+    private nonisolated static func makeISO8601Formatter() -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }
+
+    private nonisolated static func parseByteRange(_ header: String, totalLength: Int) -> ClosedRange<Int>? {
+        guard totalLength > 0 else { return nil }
+        let trimmed = header.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard trimmed.hasPrefix("bytes=") else { return nil }
+        let spec = String(trimmed.dropFirst("bytes=".count))
+        guard !spec.contains(",") else { return nil }
+        let bounds = spec.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard bounds.count == 2 else { return nil }
+        let startStr = String(bounds[0]).trimmingCharacters(in: .whitespaces)
+        let endStr = String(bounds[1]).trimmingCharacters(in: .whitespaces)
+        if startStr.isEmpty {
+            guard let suffix = Int(endStr), suffix > 0 else { return nil }
+            let start = max(0, totalLength - suffix)
+            return start...(totalLength - 1)
+        }
+        guard let start = Int(startStr), start >= 0, start < totalLength else { return nil }
+        if endStr.isEmpty {
+            return start...(totalLength - 1)
+        }
+        guard let rawEnd = Int(endStr), rawEnd >= start else { return nil }
+        let end = min(rawEnd, totalLength - 1)
+        return start...end
+    }
+
     private func handleFileProxy(_ head: HTTPRequestHead, urlPath: String, body: Data, on client: ClientConnection) {
         guard head.headers["authorization"] == "Bearer \(bridgeToken)" else {
             sendHTTP(status: 401, reason: "Unauthorized", body: Data("Unauthorized".utf8), on: client)
@@ -517,43 +1288,46 @@ final class OpenPencilServer {
             return
         }
 
+        let clientID = client.id
         if head.method == "GET" {
-            do {
-                let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
-                let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
-                guard size <= Self.maxFilePayloadBytes else {
-                    sendHTTP(status: 413, reason: "Payload Too Large", body: Data("Design file exceeds size limit.".utf8), on: client)
-                    return
+            staticIOQueue.async { [weak self] in
+                guard let self else { return }
+                let payload: HTTPResponsePayload
+                do {
+                    let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+                    let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
+                    if size > Self.maxFilePayloadBytes {
+                        payload = HTTPResponsePayload(status: 413, reason: "Payload Too Large", body: Data("Design file exceeds size limit.".utf8))
+                    } else {
+                        let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+                        payload = HTTPResponsePayload(
+                            status: 200,
+                            reason: "OK",
+                            contentType: "application/octet-stream",
+                            extraHeaders: ["Cache-Control": "no-store"],
+                            body: data
+                        )
+                    }
+                } catch {
+                    payload = HTTPResponsePayload(status: 404, reason: "Not Found", body: Data(error.localizedDescription.utf8))
                 }
-                let data = try Data(contentsOf: fileURL)
-                sendHTTP(
-                    status: 200,
-                    reason: "OK",
-                    contentType: "application/octet-stream",
-                    extraHeaders: ["Cache-Control": "no-store"],
-                    body: data,
-                    on: client
-                )
-            } catch {
-                sendHTTP(status: 404, reason: "Not Found", body: Data(error.localizedDescription.utf8), on: client)
+                self.dispatchToMain(clientID, payload: payload)
             }
             return
         }
 
         if head.method == "PUT" {
-            do {
-                try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try body.write(to: fileURL, options: .atomic)
-                sendHTTP(
-                    status: 200,
-                    reason: "OK",
-                    contentType: "application/json; charset=utf-8",
-                    extraHeaders: ["Cache-Control": "no-store"],
-                    body: Data("{\"saved\":true}".utf8),
-                    on: client
-                )
-            } catch {
-                sendHTTP(status: 500, reason: "Internal Server Error", body: Data(error.localizedDescription.utf8), on: client)
+            designsIOQueue.async { [weak self] in
+                guard let self else { return }
+                let payload: HTTPResponsePayload
+                do {
+                    try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try body.write(to: fileURL, options: .atomic)
+                    payload = .json(["saved": true])
+                } catch {
+                    payload = HTTPResponsePayload(status: 500, reason: "Internal Server Error", body: Data(error.localizedDescription.utf8))
+                }
+                self.dispatchToMain(clientID, payload: payload)
             }
             return
         }
@@ -561,47 +1335,125 @@ final class OpenPencilServer {
         sendHTTP(status: 405, reason: "Method Not Allowed", body: Data(), on: client)
     }
 
-    private func handleStaticAsset(method: String, urlPath: String, on client: ClientConnection) {
+    private func handleStaticAsset(head: HTTPRequestHead, urlPath: String, on client: ClientConnection) {
         let decodedPath = urlPath.removingPercentEncoding ?? urlPath
         let trimmed = decodedPath.hasPrefix("/") ? String(decodedPath.dropFirst()) : decodedPath
         let relative = trimmed.isEmpty ? "index.html" : trimmed
 
-        var candidate = rootDirectory.appendingPathComponent(relative).standardizedFileURL
+        let candidate = rootDirectory.appendingPathComponent(relative).standardizedFileURL
         let rootPrefix = rootDirectory.path.hasSuffix("/") ? rootDirectory.path : rootDirectory.path + "/"
         guard candidate.path.hasPrefix(rootPrefix) || candidate.path == rootDirectory.path else {
             sendHTTP(status: 403, reason: "Forbidden", body: Data("Forbidden".utf8), on: client)
             return
         }
 
-        var isDir: ObjCBool = false
-        let fm = FileManager.default
-        if fm.fileExists(atPath: candidate.path, isDirectory: &isDir) {
-            if isDir.boolValue {
-                candidate = candidate.appendingPathComponent("index.html")
+        let clientID = client.id
+        let rootDir = rootDirectory
+        let isHead = head.method == "HEAD"
+        let ifNoneMatch = head.headers["if-none-match"]
+        let isHashedAsset = relative.hasPrefix("assets/") || candidate.pathExtension.lowercased() == "wasm"
+        let cache = staticCache
+
+        staticIOQueue.async { [weak self] in
+            guard let self else { return }
+            var resolved = candidate
+            var isDir: ObjCBool = false
+            let fm = FileManager.default
+            if fm.fileExists(atPath: resolved.path, isDirectory: &isDir) {
+                if isDir.boolValue {
+                    resolved = resolved.appendingPathComponent("index.html")
+                }
+            } else if resolved.pathExtension.isEmpty {
+                resolved = rootDir.appendingPathComponent("index.html")
             }
-        } else if candidate.pathExtension.isEmpty {
-            // SPA fallback for client-side routes.
-            candidate = rootDirectory.appendingPathComponent("index.html")
+
+            guard fm.fileExists(atPath: resolved.path, isDirectory: &isDir), !isDir.boolValue else {
+                self.dispatchToMain(clientID, payload: HTTPResponsePayload(status: 404, reason: "Not Found", body: Data("Not Found".utf8)))
+                return
+            }
+
+            let payload = Self.loadStaticPayload(
+                fileURL: resolved,
+                isHead: isHead,
+                ifNoneMatch: ifNoneMatch,
+                immutable: isHashedAsset && resolved.lastPathComponent != "index.html",
+                cache: cache
+            )
+            self.dispatchToMain(clientID, payload: payload)
+        }
+    }
+
+    private nonisolated static func loadStaticPayload(
+        fileURL: URL,
+        isHead: Bool,
+        ifNoneMatch: String?,
+        immutable: Bool,
+        cache: StaticAssetCache
+    ) -> HTTPResponsePayload {
+        let key = fileURL.path as NSString
+        let cacheControl: String
+        if fileURL.lastPathComponent == "index.html" {
+            cacheControl = "no-cache"
+        } else if immutable {
+            cacheControl = "public, max-age=31536000, immutable"
+        } else {
+            cacheControl = "public, max-age=3600"
         }
 
-        guard fm.fileExists(atPath: candidate.path, isDirectory: &isDir), !isDir.boolValue,
-              let data = try? Data(contentsOf: candidate) else {
-            sendHTTP(status: 404, reason: "Not Found", body: Data("Not Found".utf8), on: client)
-            return
+        if let cached = cache.object(forKey: key) {
+            if let ifNoneMatch, ifNoneMatch == cached.etag {
+                return HTTPResponsePayload(
+                    status: 304,
+                    reason: "Not Modified",
+                    contentType: cached.mime,
+                    extraHeaders: ["Cache-Control": cacheControl, "ETag": cached.etag],
+                    body: Data(),
+                    contentLengthOverride: 0
+                )
+            }
+            return HTTPResponsePayload(
+                status: 200,
+                reason: "OK",
+                contentType: cached.mime,
+                extraHeaders: ["Cache-Control": cacheControl, "ETag": cached.etag],
+                body: isHead ? Data() : cached.data,
+                contentLengthOverride: cached.size
+            )
         }
 
-        let mime = Self.mimeType(for: candidate.pathExtension)
-        let cacheHeader = candidate.lastPathComponent == "index.html"
-            ? "no-cache"
-            : "public, max-age=3600"
-        sendHTTP(
+        let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let mtime = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let fileSize = values?.fileSize ?? 0
+        let etag = "W/\"\(Int64((mtime * 1000).rounded()))-\(fileSize)\""
+        let mime = mimeType(for: fileURL.pathExtension)
+
+        if let ifNoneMatch, ifNoneMatch == etag {
+            return HTTPResponsePayload(
+                status: 304,
+                reason: "Not Modified",
+                contentType: mime,
+                extraHeaders: ["Cache-Control": cacheControl, "ETag": etag],
+                body: Data(),
+                contentLengthOverride: 0
+            )
+        }
+
+        guard let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe) else {
+            return HTTPResponsePayload(status: 404, reason: "Not Found", body: Data("Not Found".utf8))
+        }
+
+        if data.count <= 512 * 1024 {
+            let entry = CachedStaticAsset(data: data, etag: etag, mime: mime, mtime: mtime, size: data.count)
+            cache.setObject(entry, forKey: key, cost: data.count)
+        }
+
+        return HTTPResponsePayload(
             status: 200,
             reason: "OK",
             contentType: mime,
-            extraHeaders: ["Cache-Control": cacheHeader],
-            body: method == "HEAD" ? Data() : data,
-            contentLengthOverride: data.count,
-            on: client
+            extraHeaders: ["Cache-Control": cacheControl, "ETag": etag],
+            body: isHead ? Data() : data,
+            contentLengthOverride: data.count
         )
     }
 
@@ -612,12 +1464,19 @@ final class OpenPencilServer {
         extraHeaders: [String: String] = [:],
         body: Data,
         contentLengthOverride: Int? = nil,
+        forceClose: Bool = false,
         on client: ClientConnection
     ) {
+        let shouldKeepAlive = !forceClose && client.keepAlive
         var header = "HTTP/1.1 \(status) \(reason)\r\n"
         header += "Content-Type: \(contentType)\r\n"
         header += "Content-Length: \(contentLengthOverride ?? body.count)\r\n"
-        header += "Connection: close\r\n"
+        if shouldKeepAlive {
+            header += "Connection: keep-alive\r\n"
+            header += "Keep-Alive: timeout=15, max=200\r\n"
+        } else {
+            header += "Connection: close\r\n"
+        }
         for (k, v) in extraHeaders {
             header += "\(k): \(v)\r\n"
         }
@@ -625,9 +1484,17 @@ final class OpenPencilServer {
         var response = Data(header.utf8)
         response.append(body)
         let id = client.id
-        client.network.send(content: response, completion: .contentProcessed { [weak self] _ in
+        client.network.send(content: response, completion: .contentProcessed { [weak self] sendError in
             Task { @MainActor [weak self] in
-                self?.removeConnection(id)
+                guard let self, let active = self.connections[id] else { return }
+                if sendError != nil || !shouldKeepAlive {
+                    self.removeConnection(id)
+                } else {
+                    active.inFlightHTTP = false
+                    if !active.buffer.isEmpty && !active.isWebSocket {
+                        self.processHTTPData(for: active)
+                    }
+                }
             }
         })
     }
@@ -832,7 +1699,7 @@ final class OpenPencilServer {
         return bytes.map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func mimeType(for ext: String) -> String {
+    private nonisolated static func mimeType(for ext: String) -> String {
         switch ext.lowercased() {
         case "html", "htm": "text/html; charset=utf-8"
         case "js", "mjs": "application/javascript; charset=utf-8"

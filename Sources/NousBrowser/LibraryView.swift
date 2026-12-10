@@ -873,8 +873,12 @@ struct LibraryUpdatesView: View {
                 .transition(.opacity)
             }
             if updater.showsButton, !compact, let notes = updater.releaseNotes {
-                Text(notes).font(.system(size: 12)).foregroundStyle(.secondary).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Divider()
+                    .opacity(0.6)
+                ReleaseNotesMarkdownView(
+                    markdown: notes,
+                    leadingTitleToStrip: "\(L10n.string("Nous Browser")) \(updater.version)"
+                )
             }
             if !updater.supportsUpdates, !compact {
                 Text(L10n.string("Updates are managed outside the app for this copy of Nous Browser."))

@@ -17,7 +17,7 @@ STAMP_FILE="$DIST_DIR/.nous-build-stamp"
 BRIDGE_DIR="$PROJECT_DIR/Resources/OpenPencilBridge"
 REFRESH="${NOUS_REFRESH_OPEN_PENCIL:-0}"
 
-CUSTOM_HASH="$(/usr/bin/shasum -a 256 "$BRIDGE_DIR/nous-bridge.ts" "$BRIDGE_DIR/nous-theme.css" "$BRIDGE_DIR/apply-nous-studio.py" | /usr/bin/shasum -a 256 | /usr/bin/awk '{print $1}')"
+CUSTOM_HASH="$(/usr/bin/shasum -a 256 "$BRIDGE_DIR/nous-bridge.ts" "$BRIDGE_DIR/nous-storage.ts" "$BRIDGE_DIR/nous-theme.css" "$BRIDGE_DIR/apply-nous-studio.py" | /usr/bin/shasum -a 256 | /usr/bin/awk '{print $1}')"
 EXPECTED_STAMP="${OPEN_PENCIL_TAG}:${CUSTOM_HASH}"
 
 if [[ "$REFRESH" != 1 && -f "$DIST_DIR/index.html" && -f "$STAMP_FILE" ]] && [[ "$(cat "$STAMP_FILE")" == "$EXPECTED_STAMP" ]]; then

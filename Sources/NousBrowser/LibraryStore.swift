@@ -93,8 +93,10 @@ final class LibraryStore {
 
     var screenshotsFolder: URL { root.appendingPathComponent("Screenshots", isDirectory: true) }
     var recordingsFolder: URL { root.appendingPathComponent("Recordings", isDirectory: true) }
+    var designsFolder: URL { root.appendingPathComponent("Designs", isDirectory: true) }
     // iCloud Drive does not sync dot-files, so app data lives in a plain folder.
     private var dataFolder: URL { root.appendingPathComponent("Data", isDirectory: true) }
+    var designsDataFolder: URL { dataFolder.appendingPathComponent("Designs", isDirectory: true) }
     private var editsFolder: URL { dataFolder.appendingPathComponent("Edits", isDirectory: true) }
     private var historyFolder: URL { dataFolder.appendingPathComponent("History", isDirectory: true) }
     private var downloadsFolder: URL { dataFolder.appendingPathComponent("Downloads", isDirectory: true) }
@@ -115,7 +117,7 @@ final class LibraryStore {
         let previous = root
         root = target
         isUsingICloud = useCloud
-        for folder in [screenshotsFolder, recordingsFolder, editsFolder, historyFolder, downloadsFolder, bookmarksFolder] {
+        for folder in [screenshotsFolder, recordingsFolder, designsFolder, designsDataFolder, editsFolder, historyFolder, downloadsFolder, bookmarksFolder] {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         if previous != target {
@@ -129,11 +131,13 @@ final class LibraryStore {
     /// Moving between local and iCloud carries existing items along.
     private func migrate(from previous: URL) {
         let manager = FileManager.default
-        for folder in ["Screenshots", "Recordings", "Data/Edits"] {
+        for folder in ["Screenshots", "Recordings", "Designs", "Data/Edits", "Data/Designs"] {
             let source = previous.appendingPathComponent(folder, isDirectory: true)
             guard let items = try? manager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil) else { continue }
+            let targetFolder = root.appendingPathComponent(folder, isDirectory: true)
+            try? manager.createDirectory(at: targetFolder, withIntermediateDirectories: true)
             for item in items {
-                let destination = root.appendingPathComponent(folder, isDirectory: true).appendingPathComponent(item.lastPathComponent)
+                let destination = targetFolder.appendingPathComponent(item.lastPathComponent)
                 guard !manager.fileExists(atPath: destination.path) else { continue }
                 try? manager.moveItem(at: item, to: destination)
             }
