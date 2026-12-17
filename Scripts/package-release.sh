@@ -46,6 +46,7 @@ trap 'exit 143' TERM
 mkdir -p "$PAYLOAD_DIR" "$MOUNT_DIR"
 APP_DIR="$PAYLOAD_DIR/$APP_NAME"
 /usr/bin/ditto --noextattr --norsrc "$BUILT_APP" "$APP_DIR"
+/usr/bin/chflags -R nohidden "$APP_DIR" 2>/dev/null || true
 
 INFO_PATH="$APP_DIR/Contents/Info.plist"
 zsh "$PROJECT_DIR/Scripts/verify-release-identity.sh" "$APP_DIR"

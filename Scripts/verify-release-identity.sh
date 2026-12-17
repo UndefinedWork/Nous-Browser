@@ -19,6 +19,14 @@ if [[ -n "$previous" ]]; then
     /usr/bin/codesign --verify --strict "$previous"
     if ! print -r -- "$previous_signature" | /usr/bin/grep -qx 'Signature=adhoc'; then
         # macOS matches the requirement saved when the user granted access.
+        # Allow a one-way graduation from the historical self-signed local cert
+        # (9133aa38...) to this team's official Apple Developer ID certificate.
+        legacy_local='identifier "com.cellier.nous-browser" and certificate root = H"9133aa382a7c610414a0234dc917485db7a0eca7"'
+        apple_dev_id="identifier \"com.cellier.nous-browser\" and anchor apple generic and certificate leaf[subject.OU] = \"$team\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+        if /usr/bin/codesign --verify --strict -R="$legacy_local" "$previous" 2>/dev/null \
+            && /usr/bin/codesign --verify --strict -R="$apple_dev_id" "$app" 2>/dev/null; then
+            exit 0
+        fi
         # Test both directions, including after a certificate renewal.
         check_grant() {
             local requirement

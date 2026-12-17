@@ -159,11 +159,65 @@ if [[ "$SIGN_ID" != "-" && ( "$CHANNEL" == github || -n "$SIGN_ID" ) ]]; then
 fi
 SIGN_ID="${SIGN_ID:-${developer_id:--}}"
 print "Signing identity: ${SIGN_ID}"
+# Ensure no BSD hidden flags (e.g. from iCloud-synced .build directories) survive into HFS+ DMGs.
+/usr/bin/chflags -R nohidden "$STAGED_APP" 2>/dev/null || true
 sign=(/usr/bin/codesign --force --sign "$SIGN_ID")
 runtime=()
 if [[ -n "$developer_id" ]]; then
     sign+=(--timestamp)
     runtime=(--options runtime)
+    # Sign Mach-O binaries inside yt-dlp_macos.zip (upstream ships ad-hoc PyInstaller binaries,
+    # which Apple Notarization rejects unless signed with Developer ID + Hardened Runtime).
+    if [[ -f "$CONTENTS/Resources/MediaTools/yt-dlp_macos.zip" ]]; then
+        ytdlp_ver="$(cat "$CONTENTS/Resources/MediaTools/yt-dlp.version" 2>/dev/null || print unknown)"
+        signed_ytdlp_dir="${NOUS_MEDIA_TOOLS_DIR:-$PROJECT_DIR/.build/media-tools}/signed/${developer_id}-${ytdlp_ver}"
+        signed_ytdlp_zip="$signed_ytdlp_dir/yt-dlp_macos.zip"
+        if [[ ! -f "$signed_ytdlp_zip" ]]; then
+            print "Signing bundled yt-dlp_macos Mach-O binaries for Apple Notarization…"
+            yt_stage="$(mktemp -d "${TMPDIR:-/tmp}/nous-ytdlp-sign.XXXXXX")"
+            /usr/bin/ditto -xk "$CONTENTS/Resources/MediaTools/yt-dlp_macos.zip" "$yt_stage/unpacked"
+            /usr/bin/chflags -R nohidden "$yt_stage/unpacked" 2>/dev/null || true
+            /usr/bin/xattr -cr "$yt_stage/unpacked" 2>/dev/null || true
+            # Normalize PyInstaller's duplicated Python.framework copies into standard macOS
+            # framework symlinks so codesign recognizes it cleanly without ambiguity.
+            py_fw="$yt_stage/unpacked/_internal/Python.framework"
+            if [[ -d "$py_fw/Versions" ]]; then
+                py_ver="$(cd "$py_fw/Versions" && /bin/ls -1 | /usr/bin/grep -v '^Current$' | /usr/bin/head -n 1)"
+                if [[ -n "$py_ver" && -d "$py_fw/Versions/$py_ver" ]]; then
+                    rm -rf "$py_fw/Versions/Current" "$py_fw/Python" "$py_fw/Resources"
+                    ln -s "$py_ver" "$py_fw/Versions/Current"
+                    ln -s "Versions/Current/Python" "$py_fw/Python"
+                    ln -s "Versions/Current/Resources" "$py_fw/Resources"
+                fi
+            fi
+            # Sign shared libraries (.so/.dylib/Mach-O) outside Python.framework first,
+            # then sign Python.framework and the main yt-dlp_macos executable.
+            while IFS= read -r -d '' macho_file; do
+                if [[ "$macho_file" == *"/Python.framework/"* ]]; then
+                    continue
+                fi
+                if /usr/bin/file -b "$macho_file" | /usr/bin/grep -q 'Mach-O'; then
+                    if [[ "$(basename "$macho_file")" == "yt-dlp_macos" ]]; then
+                        "${sign[@]}" "${runtime[@]}" --entitlements "$PROJECT_DIR/Resources/Chromium/media-tool-entitlements.plist" "$macho_file"
+                    else
+                        "${sign[@]}" "${runtime[@]}" "$macho_file"
+                    fi
+                fi
+            done < <(/usr/bin/find "$yt_stage/unpacked" -type f -print0)
+            if [[ -d "$py_fw" ]]; then
+                "${sign[@]}" "${runtime[@]}" "$py_fw"
+            fi
+            # Verify the signed yt-dlp binary still runs cleanly under Hardened Runtime.
+            "$yt_stage/unpacked/yt-dlp_macos" --version >/dev/null
+            mkdir -p "$signed_ytdlp_dir"
+            (cd "$yt_stage/unpacked" && /usr/bin/zip -qr -y "$signed_ytdlp_zip.tmp" .)
+            mv "$signed_ytdlp_zip.tmp" "$signed_ytdlp_zip"
+            rm -rf "$yt_stage"
+        else
+            print "MediaTools: using cached Developer ID signed yt-dlp_macos.zip ($ytdlp_ver)"
+        fi
+        cp "$signed_ytdlp_zip" "$CONTENTS/Resources/MediaTools/yt-dlp_macos.zip"
+    fi
     # Sparkle's manually embedded distribution includes ad-hoc helpers. Sign
     # them inside out; only Downloader may need its upstream sandbox entitlement.
     sparkle_framework="$CONTENTS/Frameworks/Sparkle.framework"
